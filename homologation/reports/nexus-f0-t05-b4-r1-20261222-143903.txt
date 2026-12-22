@@ -1,0 +1,17 @@
+NEXUS AI - F0-T05-B4-R1 - READ ONLY LIST DIAGNOSTIC
+CODEX_HOME=/home/alvaro/nexus-ai/homologation/runtime/codex-home
+THREAD_ID=01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692
+THREAD_PATH=/home/alvaro/nexus-ai/homologation/runtime/codex-home/sessions/2026/12/22/rollout-2026-12-22T14-29-49-01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692.jsonl
+THREAD_PATH_EXISTS=False
+THREAD_PARENT_ENTRIES:
+SESSIONS_DIR_EXISTS=True
+[TX] initialize {"clientInfo": {"name": "nexus_ai", "title": "Nexus AI", "version": "0.1.0"}, "capabilities": {"experimentalApi": true}}
+[OK] initialize {"userAgent": "nexus_ai/0.179.0 (CachyOS Linux Rolling Release; x86_64) ghostty/1.4.0-arch2.1 (nexus_ai; 0.1.0)", "codexHome": "/home/alvaro/nexus-ai/homologation/runtime/codex-home", "platformFamily": "unix", "platformOs": "linux"}
+[TX] notification initialized
+[TX] thread/read {"threadId": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "includeTurns": false}
+[EVENTO] remoteControl/status/changed
+[FALHA] RuntimeError: {"code": -32600, "message": "thread not loaded: 01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692"}
+exit=0
+notifications=["remoteControl/status/changed"]
+MUTATING_RPC_SENT=0
+Relatorio: /home/alvaro/nexus-ai/homologation/reports/nexus-f0-t05-b4-r1-20261222-143903.txt

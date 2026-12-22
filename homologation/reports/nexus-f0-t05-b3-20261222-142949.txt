@@ -1,0 +1,31 @@
+NEXUS AI - F0-T05-B3 - DURABLE THREAD METADATA
+2026-12-22 14:29:49
+CODEX_HOME=/home/alvaro/nexus-ai/homologation/runtime/codex-home
+WORKSPACE=/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949
+[TX] initialize {"clientInfo": {"name": "nexus_ai", "title": "Nexus AI", "version": "0.1.0"}, "capabilities": {"experimentalApi": true}}
+[OK] initialize {"userAgent": "nexus_ai/0.179.0 (CachyOS Linux Rolling Release; x86_64) ghostty/1.4.0-arch2.1 (nexus_ai; 0.1.0)", "codexHome": "/home/alvaro/nexus-ai/homologation/runtime/codex-home", "platformFamily": "unix", "platformOs": "linux"}
+[TX] notification initialized
+[TX] thread/start {"cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "ephemeral": false, "historyMode": "paginated", "sandbox": "read-only"}
+[EVENTO] remoteControl/status/changed
+[RX] thread/start {"thread": {"id": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "environments": [{"environmentId": "local", "cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "runtimeWorkspaceRoots": ["/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949"]}], "extra": null, "sessionId": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "forkedFromId": null, "attachedToThreadId": null, "parentThreadId": null, "preview": "", "ephemeral": false, "section": null, "sectionEnteredAt": null, "projectId": null, "historyMode": "paginated", "modelProvider": "openai", "model": "gpt-6.3-astra", "reasoningEffort": null, "createdAt": 1797960589, "updatedAt": 1797960589, "recencyAt": 1797960589, "status": {"type": "idle"}, "path": "/home/alvaro/nexus-ai/homologation/runtime/codex-home/sessions/2026/12/22/rollout-2026-12-22T14-29-49-01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692.jsonl", "cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "cliVersion": "0.179.0", "originator": "nexus_ai", "source": "vscode", "canAcceptDirectInput": true, "threadSource": null, "agentNickname": null, "agentRole": null, "gitInfo": null, "name": null, "daybreakEnabled": null, "daybreakProgramPropagationEnrolled": false, "turns": []}, "model": "gpt-6.3-astra", "modelProvider": "openai", "serviceTier": null, "disabledPluginIds": [], "cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "runtimeWorkspaceRoots": ["/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949"], "instructionSources": [], "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": {"type": "readOnly", "networkAccess": false}, "activePermissionProfile": null, "reasoningEffort": null, "multiAgentMode": "explicitRequestOnly"}
+[OK] persistent thread id=01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692
+[TX] thread/read {"threadId": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "includeTurns": false}
+[EVENTO] thread/started
+[RX] thread/read {"thread": {"id": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "environments": [{"environmentId": "local", "cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "runtimeWorkspaceRoots": ["/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949"]}], "extra": null, "sessionId": "01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692", "forkedFromId": null, "attachedToThreadId": null, "parentThreadId": null, "preview": "", "ephemeral": false, "section": null, "sectionEnteredAt": null, "projectId": null, "historyMode": "paginated", "modelProvider": "openai", "model": "gpt-6.3-astra", "reasoningEffort": null, "createdAt": 1797960589, "updatedAt": 1797960589, "recencyAt": 1797960589, "status": {"type": "idle"}, "path": "/home/alvaro/nexus-ai/homologation/runtime/codex-home/sessions/2026/12/22/rollout-2026-12-22T14-29-49-01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692.jsonl", "cwd": "/home/alvaro/nexus-ai/homologation/runtime/workspaces/f0-t05-b3-20261222-142949", "cliVersion": "0.179.0", "originator": "nexus_ai", "source": "vscode", "canAcceptDirectInput": true, "threadSource": null, "agentNickname": null, "agentRole": null, "gitInfo": null, "name": null, "daybreakEnabled": null, "daybreakProgramPropagationEnrolled": false, "turns": []}, "readState": null}
+[TX] thread/list {"includedThreadIds": ["01a29ecd-5fe2-72c2-ba06-0a2e4c6ea692"], "limit": 20, "useStateDbOnly": false}
+[RX] thread/list includedThreadIds {"data": [], "readStates": {}, "nextCursor": null, "backwardsCursor": null}
+[TX] thread/list {"limit": 50, "useStateDbOnly": false}
+[RX] thread/list default {"data": [], "readStates": {}, "nextCursor": null, "backwardsCursor": null}
+[INFO] thread/resume intentionally not called: no turn/rollout has been created.
+[INFO] No thread/archive or thread/delete sent; preserve evidence for inspection.
+exit=0
+notifications=["remoteControl/status/changed", "thread/started"]
+turn_start_sent=0
+thread_resume_sent=0
+thread_archive_sent=0
+thread_delete_sent=0
+start: PASS
+read: PASS
+list_targeted: FAIL
+list_default: FAIL
+Relatorio: /home/alvaro/nexus-ai/homologation/reports/nexus-f0-t05-b3-20261222-142949.txt

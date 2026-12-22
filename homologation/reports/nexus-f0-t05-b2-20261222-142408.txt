@@ -1,0 +1,26 @@
+NEXUS AI - F0-T05-B2 - CODEX THREAD LIFECYCLE
+2026-12-22 14:24:08
+CODEX_HOME=/tmp/nexus-codex-b2-zl7mapah/codex-home
+WORKSPACE=/tmp/nexus-codex-b2-zl7mapah/workspace
+[TX] initialize
+[OK] initialize
+{"userAgent": "nexus_ai/0.179.0 (CachyOS Linux Rolling Release; x86_64) ghostty/1.4.0-arch2.1 (nexus_ai; 0.1.0)", "codexHome": "/tmp/nexus-codex-b2-zl7mapah/codex-home", "platformFamily": "unix", "platformOs": "linux"}
+[TX] notification initialized
+[TX] thread/start
+[EVENTO] remoteControl/status/changed
+[FALHA] RuntimeError: {"code": -32600, "message": "Invalid request: invalid value: map, expected map with a single key"}
+exit=0
+STDERR:
+WARNING: proceeding, even though we could not create PATH aliases: Cannot create Codex helper binaries because CODEX_HOME resolves to "/tmp/nexus-codex-b2-zl7mapah/codex-home" under the system temporary directory "/tmp". Set CODEX_HOME to an existing writable directory outside the system temporary directory.
+
+notifications=["remoteControl/status/changed"]
+turn_start_sent=0
+thread_delete_sent=0
+thread/start: FAIL
+thread/list: FAIL
+thread/read: FAIL
+thread/resume: FAIL
+thread/archive: FAIL
+thread/unarchive: FAIL
+lifecycle_pass=false
+Relatorio: /home/alvaro/nexus-ai/homologation/reports/nexus-f0-t05-b2-20261222-142408.txt
