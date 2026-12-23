@@ -4,11 +4,11 @@ import asyncio
 import os
 import shutil
 import signal
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
-from nexus_ai.core.agent import AgentDefinition, AgentId, AgentState, AgentStatus
+from khvris.core.agent import AgentDefinition, AgentId, AgentState, AgentStatus
 
 
 class AgentManagerError(RuntimeError):
@@ -86,7 +86,7 @@ class AgentManager:
         )
         try:
             output, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             process.kill()
             await process.wait()
             raise AgentManagerError(f"Version command timed out for {agent_id.value}") from None
@@ -147,7 +147,7 @@ class AgentManager:
             else:
                 process.terminate()
             await asyncio.wait_for(process.wait(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             if os.name == "posix":
                 try:
                     os.killpg(process.pid, signal.SIGKILL)

@@ -1,16 +1,20 @@
-# Nexus AI
+# KHVRIS
 
 Desktop application for orchestrating local AI coding agents and model providers.
 
 ## Project status
 
-The project is in the F0-T06 architecture/bootstrap phase. Agent protocol
-homologation artifacts are retained under `homologation/`.
+F0-T09 Agent Contracts has been accepted locally. The shared contract
+and fake-only reusable test suite are documented in
+[`docs/architecture/agent-contracts.md`](docs/architecture/agent-contracts.md).
+No native agent adapter is currently certified by that suite. Historical agent
+protocol homologation artifacts remain under `homologation/`.
 
-## Initial scope
+## Planned scope
 
 - Linux desktop application.
-- Native adapters for Codex App Server, OpenCode ACP, Antigravity ACP, and Hermes.
+- Native adapter integrations for Codex App Server, OpenCode ACP, Antigravity ACP,
+  and Hermes; none is implemented or certified yet.
 - Independent model-provider integrations for OpenRouter, NVIDIA NIM, and MiniMax.
 - Unified session metadata and conversation navigation without replacing
   agent-native session/history mechanisms.
@@ -18,8 +22,8 @@ homologation artifacts are retained under `homologation/`.
 
 ## Development
 
-Python package source is under `src/nexus_ai/`.
-The initial skeleton does not install dependencies or start agents.
+Python package source is under `src/khvris/`.
+The package does not start agents as part of test or documentation workflows.
 
 ## Safety principles
 

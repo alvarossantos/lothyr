@@ -1,5 +1,4 @@
-from nexus_ai.core.agent import AgentDefinition, AgentId
-
+from khvris.core.agent import AgentDefinition, AgentId
 
 DEFAULT_AGENT_DEFINITIONS = (
     AgentDefinition(
