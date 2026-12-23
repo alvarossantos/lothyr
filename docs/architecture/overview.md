@@ -1,4 +1,4 @@
-# KHVRIS — Architecture Overview
+# LOTHYR — Architecture Overview
 
 ## Product boundary
 
@@ -11,7 +11,7 @@ deferred until the desktop application is complete and homologated.
 2. Application Core: use cases, lifecycle coordination, policy enforcement.
 3. Agent Manager: executable discovery and process lifecycle; it is not wired to `AgentAdapter` yet.
 4. Provider Manager: model catalog, provider configuration, API compatibility.
-5. Session Manager: KHVRIS conversation identity and agent-native session mapping.
+5. Session Manager: LOTHYR conversation identity and agent-native session mapping.
 6. Persistence: SQLite metadata and application-owned records.
 7. Event System: normalized UI events while retaining native event payloads.
 
@@ -26,27 +26,27 @@ Each agent adapter owns its native protocol and authentication integration:
 The common adapter contract must not erase agent-specific capabilities. Capability
 discovery is explicit and feature availability is determined per adapter.
 
-Shared agent-domain models live in `khvris.core.agent`: capabilities, KHVRIS
+Shared agent-domain models live in `lothyr_ai.core.agent`: capabilities, LOTHYR
 session identity mapped to native IDs, messages, and approval requests/responses.
-The shared event contract lives in `khvris.core.events`; it provides stable event
+The shared event contract lives in `lothyr_ai.core.events`; it provides stable event
 categories, UTC timestamps, correlation IDs, and immutable snapshots that retain
-native event types, payloads, and native session IDs. `khvris.core.agent` re-exports
+native event types, payloads, and native session IDs. `lothyr_ai.core.agent` re-exports
 `AgentEvent` and `AgentEventCategory` for import compatibility. Capability flags
 default to unsupported, and agent-specific flags remain in `extra`.
 
-Typed contract errors live in `khvris.core.errors`. They carry stable codes,
+Typed contract errors live in `lothyr_ai.core.errors`. They carry stable codes,
 retryability, immutable structured context, and protocol-neutral native error codes.
-Messages and context redact credential-like values. `khvris.agents.base` re-exports
+Messages and context redact credential-like values. `lothyr_ai.agents.base` re-exports
 its existing error names from the centralized hierarchy for compatibility.
 Adapter failures use Python exception chaining with a sanitized
 `AgentNativeCause`. Original native exception objects and raw messages are not
 retained.
 
-`khvris.agents.base.AgentAdapter` is the async boundary around those models. Its
+`lothyr_ai.agents.base.AgentAdapter` is the async boundary around those models. Its
 base class synchronizes lifecycle state and operation leases with a condition;
 native hooks run outside that lock. Disconnect blocks new operations, closes active
 streams, waits for finite operations, then closes transport. Session ownership is
-keyed by the KHVRIS UUID, so native IDs need not be globally unique; a persisted
+keyed by the LOTHYR UUID, so native IDs need not be globally unique; a persisted
 same-agent session can be registered by resuming it. Concrete stream hooks must
 close native producers on cancellation or iterator close and leave no detached
 tasks. The contract does not launch executables.
@@ -64,9 +64,9 @@ third-party API credentials.
 
 ## Session and history model
 
-The KHVRIS Session Registry stores stable KHVRIS IDs and mappings to native agent
+The LOTHYR Session Registry stores stable LOTHYR IDs and mappings to native agent
 session/thread IDs. The agent remains authoritative for its native transcript.
-KHVRIS may cache normalized metadata and event summaries, but must not claim
+LOTHYR may cache normalized metadata and event summaries, but must not claim
 that a transcript is recoverable unless the adapter confirms it.
 
 See [Agent Contracts](agent-contracts.md) for the public interface, synchronization,

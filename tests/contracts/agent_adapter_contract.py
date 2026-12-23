@@ -12,8 +12,8 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
-from khvris.agents.base import AdapterLifecycleState, AgentAdapter
-from khvris.core.agent import (
+from lothyr_ai.agents.base import AdapterLifecycleState, AgentAdapter
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEvent,
     AgentId,
@@ -24,7 +24,7 @@ from khvris.core.agent import (
     ApprovalDecision,
     ApprovalResponse,
 )
-from khvris.core.errors import (
+from lothyr_ai.core.errors import (
     AgentAuthenticationError,
     AgentCapabilityError,
     AgentConnectionError,
@@ -729,7 +729,7 @@ class AgentAdapterContract:
     @pytest.mark.asyncio
     async def test_stream_iteration_error_is_typed_and_cleans_producer(self):
         self._require_capabilities("streaming")
-        from khvris.core.errors import AgentNativeCause
+        from lothyr_ai.core.errors import AgentNativeCause
 
         async with self.adapter_scope(
             failures={"stream_iteration": lambda: RuntimeError("token=CONTRACT_SYNTHETIC_801")}

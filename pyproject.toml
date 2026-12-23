@@ -3,7 +3,7 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "khvris"
+name = "lothyr-ai"
 version = "0.1.0"
 description = "Desktop orchestration application for AI agents and model providers"
 readme = "README.md"
@@ -15,7 +15,7 @@ desktop = ["PySide6>=6.7"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 
 [project.scripts]
-khvris = "khvris.__main__:main"
+lothyr = "lothyr_ai.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

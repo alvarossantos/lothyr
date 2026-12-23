@@ -1,4 +1,4 @@
-# KHVRIS — Agent Contracts
+# LOTHYR — Agent Contracts
 
 ## Status and scope
 
@@ -17,7 +17,7 @@ and is not attached to `AgentAdapter` in this increment.
 
 ```mermaid
 flowchart LR
-    App[KHVRIS application] --> Contract[AgentAdapter contract]
+    App[LOTHYR application] --> Contract[AgentAdapter contract]
     Contract --> Models[core.agent shared models]
     Contract --> Events[core.events normalized event model]
     Contract --> Errors[core.errors typed errors]
@@ -29,24 +29,24 @@ flowchart LR
     Manager[AgentManager process lifecycle] -. not coupled .-> Contract
 ```
 
-`khvris.core.events` owns the normalized event schema. There is no central event
+`lothyr_ai.core.events` owns the normalized event schema. There is no central event
 dispatcher or application event bus implemented here. Event values can be passed
 to callers and serialized through `AgentEvent.to_dict()`; consumers decide how to
 route them.
 
 ## Public interface
 
-`khvris.agents.base.AgentAdapter` is an abstract class. Its public methods are:
+`lothyr_ai.agents.base.AgentAdapter` is an abstract class. Its public methods are:
 
 | Method | Contract |
 | --- | --- |
 | `connect() -> None` | Opens adapter-owned native resources. Concurrent calls wait for the active transition; calls while connected are idempotent. |
 | `disconnect() -> None` | Rejects new operation leases, closes active streams, waits for in-flight operations, then calls the native shutdown hook. |
 | `discover_capabilities() -> AgentCapabilities` | Queries and caches the current connection's explicit capability profile. |
-| `create_session(*, metadata=None) -> AgentSession` | Creates a native session, then registers its KHVRIS/native ID mapping. |
+| `create_session(*, metadata=None) -> AgentSession` | Creates a native session, then registers its LOTHYR/native ID mapping. |
 | `resume_session(session) -> AgentSession` | Resumes a same-agent session, including one restored from persistence, preserving both IDs. |
 | `list_sessions() -> tuple[AgentSession, ...]` | Lists native sessions and registers each returned mapping. |
-| `send_message(message) -> AgentMessage` | Requires an owned KHVRIS session ID and returns a message associated with that same session. |
+| `send_message(message) -> AgentMessage` | Requires an owned LOTHYR session ID and returns a message associated with that same session. |
 | `stream_events(session_id) -> AsyncIterator[AgentEvent]` | Returns an async iterator retaining normalized and native event data. |
 | `cancel(session_id) -> None` | Requires an owned session, closes its active stream(s), then invokes native cancellation. |
 | `respond_approval(response) -> None` | Sends the typed decision while preserving `request_id`. |
@@ -66,7 +66,7 @@ async generator is closed or cancelled and must not leave detached tasks.
 | Model | Implemented fields and finite values |
 | --- | --- |
 | `AgentCapabilities` | Explicit flags for session creation/resume/list, message submission, streaming, cancellation, approval handling, image/audio input, native tools, MCP, steering and native model selection; `extra` retains agent-specific boolean flags. Defaults are false. |
-| `AgentSession` | KHVRIS UUID, `AgentId`, opaque native session ID, `ACTIVE`/`COMPLETED`/`FAILED`/`CANCELLED` status, UTC creation/update times and optional immutable metadata. No credential fields. |
+| `AgentSession` | LOTHYR UUID, `AgentId`, opaque native session ID, `ACTIVE`/`COMPLETED`/`FAILED`/`CANCELLED` status, UTC creation/update times and optional immutable metadata. No credential fields. |
 | `AgentMessage` | Message/session UUIDs, `USER`/`ASSISTANT`/`SYSTEM`/`TOOL` role, content, UTC timestamp and optional native message ID/metadata. |
 | `AgentEvent` | Event UUID, normalized category, native type/payload, UTC timestamp and optional agent/session/native-session/correlation IDs. Categories include execution start/update/complete/failure/cancel, message, approval and state change, plus shared lifecycle/stream categories. |
 | `ApprovalRequest` | Request/session UUIDs, action description, details, UTC creation/optional expiration and optional native request ID. |
@@ -123,9 +123,9 @@ sequenceDiagram
 
 ## Session and message identity
 
-`AgentSession.session_id` is a KHVRIS UUID. `native_session_id` is an opaque
+`AgentSession.session_id` is a LOTHYR UUID. `native_session_id` is an opaque
 agent-owned identifier and is not assumed globally unique. The adapter's ownership
-map is keyed by the KHVRIS UUID, with the native ID as its mapped value. This
+map is keyed by the LOTHYR UUID, with the native ID as its mapped value. This
 allows two adapters or two native sessions to use the same native ID without
 confusing ownership.
 
@@ -157,8 +157,8 @@ native adapter currently exists to certify that boundary.
 
 ## Events, payload immutability and serialization
 
-`AgentEvent` and `AgentEventCategory` are defined in `khvris.core.events` and
-re-exported from `khvris.core.agent` for compatibility. An event has a KHVRIS event
+`AgentEvent` and `AgentEventCategory` are defined in `lothyr_ai.core.events` and
+re-exported from `lothyr_ai.core.agent` for compatibility. An event has a LOTHYR event
 UUID, normalized category, native event type, UTC timestamp, optional agent/session
 IDs, optional correlation ID, and original native payload.
 
@@ -178,7 +178,7 @@ credential-pattern redaction.
 
 ## Central error hierarchy and diagnostics
 
-`khvris.core.errors` is canonical. `AgentError` carries a stable error code,
+`lothyr_ai.core.errors` is canonical. `AgentError` carries a stable error code,
 retryability, immutable structured context and optional native code. Subclasses
 cover general, connection, capability, session, authentication, protocol, timeout,
 process and operation-cancelled errors.
@@ -201,7 +201,7 @@ kept separate from structured error diagnostics.
 
 ## Agent and provider boundaries
 
-| Agent | Protocol boundary documented/observed | KHVRIS adapter status |
+| Agent | Protocol boundary documented/observed | LOTHYR adapter status |
 | --- | --- | --- |
 | Codex | App Server over JSON-RPC / stdio (`codex app-server --stdio`) | No production adapter; no capability profile certified. |
 | OpenCode | ACP (`opencode acp`) | No production adapter; no capability profile certified. |
@@ -209,7 +209,7 @@ kept separate from structured error diagnostics.
 | Hermes | Native interface is unresolved; launch command intentionally omitted pending homologation. | No production adapter; interface and capabilities unhomologated. |
 
 Protocol names and launch arguments are existing architecture/bootstrap observations,
-not proof that a KHVRIS adapter negotiated a feature. Only the fake harness is
+not proof that a LOTHYR adapter negotiated a feature. Only the fake harness is
 certified by the reusable contract tests. The contract tests do not certify native
 authentication, history semantics, tool support, streaming, or approval behavior.
 
@@ -220,14 +220,14 @@ credentials.
 
 ## Compatibility exports
 
-- Canonical adapter: `khvris.agents.base.AgentAdapter`.
-- Canonical models: `khvris.core.agent`; event types are aliases to
-  `khvris.core.events`.
-- Canonical errors: `khvris.core.errors`; `khvris.agents.base` re-exports
+- Canonical adapter: `lothyr_ai.agents.base.AgentAdapter`.
+- Canonical models: `lothyr_ai.core.agent`; event types are aliases to
+  `lothyr_ai.core.events`.
+- Canonical errors: `lothyr_ai.core.errors`; `lothyr_ai.agents.base` re-exports
   `AgentError`, `AgentConnectionError`, `AgentCapabilityError`,
   `AgentSessionError`, and `AgentProtocolError` for existing imports.
-- No package-root facade is defined in `khvris.__init__`, `khvris.core.__init__`,
-  or `khvris.events.__init__`.
+- No package-root facade is defined in `lothyr_ai.__init__`, `lothyr_ai.core.__init__`,
+  or `lothyr_ai.events.__init__`.
 
 ## Deferred work
 

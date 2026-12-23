@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from khvris.core.agent import (
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEvent,
     AgentEventCategory,

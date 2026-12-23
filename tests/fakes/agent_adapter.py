@@ -6,8 +6,8 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
-from khvris.agents.base import AgentAdapter
-from khvris.core.agent import (
+from lothyr_ai.agents.base import AgentAdapter
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEvent,
     AgentEventCategory,

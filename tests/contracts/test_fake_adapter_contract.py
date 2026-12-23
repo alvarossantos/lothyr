@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from khvris.agents.base import AgentCapabilityError
-from khvris.core.agent import (
+from lothyr_ai.agents.base import AgentCapabilityError
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEventCategory,
     AgentId,
@@ -15,7 +15,7 @@ from khvris.core.agent import (
     ApprovalDecision,
     ApprovalResponse,
 )
-from khvris.core.errors import AgentSessionError
+from lothyr_ai.core.errors import AgentSessionError
 from tests.contracts.agent_adapter_contract import AgentAdapterContract
 from tests.fakes.agent_adapter import AdapterTestControls, FailureFactory, FakeAgentAdapter
 
@@ -154,7 +154,7 @@ class TestFakeAdapterContract(AgentAdapterContract):
         return await self._await_bounded(adapter.create_session(), "created session setup")
 
     @pytest.mark.asyncio
-    async def test_fake_duplicate_native_ids_keep_distinct_khvris_ids(self):
+    async def test_fake_duplicate_native_ids_keep_distinct_lothyr_session_ids(self):
         async with self.adapter_scope() as first:
             await self._connected(first)
             first_session = await self._await_bounded(

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from khvris.agents.base import (
+from lothyr_ai.agents.base import (
     AdapterLifecycleState,
     AgentAdapter,
     AgentCapabilityError,
@@ -14,7 +14,7 @@ from khvris.agents.base import (
     AgentProtocolError,
     AgentSessionError,
 )
-from khvris.core.agent import (
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEvent,
     AgentEventCategory,
@@ -25,12 +25,12 @@ from khvris.core.agent import (
     ApprovalDecision,
     ApprovalResponse,
 )
-from khvris.core.errors import (
+from lothyr_ai.core.errors import (
     AgentAuthenticationError,
     AgentTimeoutError,
 )
-from khvris.core.errors import AgentCapabilityError as CoreCapabilityError
-from khvris.core.errors import AgentSessionError as CoreSessionError
+from lothyr_ai.core.errors import AgentCapabilityError as CoreCapabilityError
+from lothyr_ai.core.errors import AgentSessionError as CoreSessionError
 
 
 def run_async(test_function):

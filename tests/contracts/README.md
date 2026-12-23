@@ -49,7 +49,7 @@ timeout diagnostics.
 
 The generic session contract treats native IDs as opaque. Creation checks for a
 nonempty value; restoration checks that the supplied native ID and independent
-KHVRIS UUID are preserved. Generic event checks cover model type, agent/session
+LOTHYR UUID are preserved. Generic event checks cover model type, agent/session
 association, payload immutability, JSON compatibility, and native event type when
 `expected_native_event_types` is configured. The generic suite does not require
 an event category, payload key/value, or event ordering beyond an explicitly

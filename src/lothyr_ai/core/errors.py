@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from enum import Enum
 from types import MappingProxyType
 
-from khvris.core._immutable import freeze
+from lothyr_ai.core._immutable import freeze
 
 
 class AgentErrorCode(str, Enum):

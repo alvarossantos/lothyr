@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from khvris.core.agent import AgentDefinition, AgentId, AgentState, AgentStatus
+from lothyr_ai.core.agent import AgentDefinition, AgentId, AgentState, AgentStatus
 
 
 class AgentManagerError(RuntimeError):

@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from khvris.agents.manager import AgentAlreadyRunningError, AgentManager
-from khvris.core.agent import AgentDefinition, AgentId, AgentState
+from lothyr_ai.agents.manager import AgentAlreadyRunningError, AgentManager
+from lothyr_ai.core.agent import AgentDefinition, AgentId, AgentState
 
 
 def test_discover_python_executable():

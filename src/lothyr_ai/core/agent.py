@@ -9,8 +9,8 @@ from types import MappingProxyType
 from typing import cast
 from uuid import UUID
 
-from khvris.core.events import AgentEvent as _AgentEvent
-from khvris.core.events import AgentEventCategory as _AgentEventCategory
+from lothyr_ai.core.events import AgentEvent as _AgentEvent
+from lothyr_ai.core.events import AgentEventCategory as _AgentEventCategory
 
 AgentEvent = _AgentEvent
 AgentEventCategory = _AgentEventCategory
@@ -123,7 +123,7 @@ class AgentCapabilities:
 
 @dataclass(frozen=True, slots=True)
 class AgentSession:
-    """KHVRIS session identity mapped to an agent's native session identifier."""
+    """LOTHYR session identity mapped to an agent's native session identifier."""
 
     session_id: UUID
     agent_id: AgentId

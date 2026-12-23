@@ -9,7 +9,7 @@ from enum import Enum
 from typing import TypeVar
 from uuid import UUID
 
-from khvris.core.agent import (
+from lothyr_ai.core.agent import (
     AgentCapabilities,
     AgentEvent,
     AgentId,
@@ -17,7 +17,7 @@ from khvris.core.agent import (
     AgentSession,
     ApprovalResponse,
 )
-from khvris.core.errors import (
+from lothyr_ai.core.errors import (
     AgentCapabilityError,
     AgentConnectionError,
     AgentNativeCause,
@@ -25,7 +25,7 @@ from khvris.core.errors import (
     AgentSessionError,
     reconstruct_agent_error,
 )
-from khvris.core.errors import AgentError as _AgentError
+from lothyr_ai.core.errors import AgentError as _AgentError
 
 AgentError = _AgentError
 
@@ -76,7 +76,7 @@ class AgentAdapter(ABC):
     @property
     @abstractmethod
     def agent_id(self) -> AgentId:
-        """Stable KHVRIS identifier for this adapter."""
+        """Stable LOTHYR identifier for this adapter."""
 
     @property
     def lifecycle_state(self) -> AdapterLifecycleState:
@@ -168,7 +168,7 @@ class AgentAdapter(ABC):
     async def create_session(
         self, *, metadata: Mapping[str, object] | None = None
     ) -> AgentSession:
-        """Create a native session and register its KHVRIS/native ID mapping."""
+        """Create a native session and register its LOTHYR/native ID mapping."""
         async with self._operation("session_creation"):
             session = await self._native_call(
                 self._create_session,

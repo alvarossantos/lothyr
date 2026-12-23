@@ -8,9 +8,9 @@ from uuid import uuid4
 
 import pytest
 
-from khvris.agents.base import AgentConnectionError as AdapterConnectionError
-from khvris.core.agent import AgentEvent as CompatibleAgentEvent
-from khvris.core.errors import (
+from lothyr_ai.agents.base import AgentConnectionError as AdapterConnectionError
+from lothyr_ai.core.agent import AgentEvent as CompatibleAgentEvent
+from lothyr_ai.core.errors import (
     AgentAuthenticationError,
     AgentCapabilityError,
     AgentConnectionError,
@@ -23,7 +23,7 @@ from khvris.core.errors import (
     AgentSessionError,
     AgentTimeoutError,
 )
-from khvris.core.events import AgentEvent, AgentEventCategory
+from lothyr_ai.core.events import AgentEvent, AgentEventCategory
 
 
 class PayloadEnum(Enum):

@@ -1,6 +1,6 @@
 def main() -> None:
     raise SystemExit(
-        "KHVRIS bootstrap is not an executable application yet. "
+        "LOTHYR bootstrap is not an executable application yet. "
         "See docs/architecture/overview.md."
     )
 

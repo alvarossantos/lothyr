@@ -1,1 +1,1 @@
-"""Deterministic test doubles for KHVRIS contracts."""
+"""Deterministic test doubles for LOTHYR contracts."""

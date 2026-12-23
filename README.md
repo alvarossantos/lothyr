@@ -1,4 +1,4 @@
-# KHVRIS
+# LOTHYR
 
 Desktop application for orchestrating local AI coding agents and model providers.
 
@@ -22,7 +22,7 @@ protocol homologation artifacts remain under `homologation/`.
 
 ## Development
 
-Python package source is under `src/khvris/`.
+Python package source is under `src/lothyr_ai/`.
 The package does not start agents as part of test or documentation workflows.
 
 ## Safety principles

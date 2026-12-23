@@ -1,1 +1,1 @@
-"""KHVRIS test package for stable internal test imports."""
+"""LOTHYR test package for stable internal test imports."""

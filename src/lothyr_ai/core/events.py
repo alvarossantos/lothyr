@@ -6,7 +6,7 @@ from enum import Enum
 from typing import cast
 from uuid import UUID
 
-from khvris.core._immutable import freeze, json_value
+from lothyr_ai.core._immutable import freeze, json_value
 
 
 def _freeze(value: object) -> object:
