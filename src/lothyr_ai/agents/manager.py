@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from lothyr_ai.agents.transport import Transport
 from lothyr_ai.core.agent import AgentDefinition, AgentId, AgentState, AgentStatus
 
 
@@ -105,7 +106,7 @@ class AgentManager:
         extra_args: tuple[str, ...] = (),
         environment: Mapping[str, str] | None = None,
         cwd: str | Path | None = None,
-    ) -> asyncio.subprocess.Process:
+    ) -> Transport:
         definition = self._require_definition(agent_id)
         existing = self._processes.get(agent_id)
         if existing and existing.process.returncode is None:
@@ -133,7 +134,7 @@ class AgentManager:
         loop = asyncio.get_running_loop()
         self._processes[agent_id] = ManagedProcess(process, executable, loop.time())
         self._errors.pop(agent_id, None)
-        return process
+        return Transport(process, executable, loop.time())
 
     async def stop(self, agent_id: AgentId, timeout: float = 5.0) -> None:
         self._require_definition(agent_id)
