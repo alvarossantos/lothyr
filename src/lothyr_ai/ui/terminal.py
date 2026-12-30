@@ -146,6 +146,60 @@ class TerminalApp:
             self._output_fn("[fontes: nenhuma nota correspondente]")
         self._output_fn(enriched.prompt)
 
+    async def _send_and_collect_async(
+        self, query: str
+    ) -> tuple[object, tuple[object, ...]]:
+        stream_fn = getattr(self._adapter, "stream_events", None)
+        if not callable(stream_fn):
+            return await self._orchestrator.send_with_context(
+                self._adapter, query, self._session_id
+            )
+
+        chunks: list[str] = []
+        completed_text: list[str] = []
+        done = asyncio.Event()
+
+        async def _consume() -> None:
+            async for event in stream_fn(self._session_id):
+                event_type = getattr(event, "native_event_type", "")
+                payload = getattr(event, "native_payload", None) or {}
+                if event_type == "item/agentMessage/delta":
+                    delta = payload.get("delta")
+                    if isinstance(delta, str) and delta:
+                        chunks.append(delta)
+                elif event_type in ("item/agentMessage/completed", "item/completed"):
+                    final_text = payload.get("text")
+                    if isinstance(final_text, str) and final_text:
+                        completed_text.append(final_text)
+                elif event_type == "turn/completed":
+                    done.set()
+                    break
+
+        stream_task = asyncio.create_task(_consume())
+        try:
+            response, sources = await self._orchestrator.send_with_context(
+                self._adapter, query, self._session_id
+            )
+            if getattr(response, "content", ""):
+                return response, sources
+            try:
+                await asyncio.wait_for(done.wait(), timeout=60.0)
+            except TimeoutError:
+                pass
+            text = (
+                completed_text[-1]
+                if completed_text
+                else "".join(chunks)
+            )
+            return text or "(sem resposta do agente)", sources
+        finally:
+            if not stream_task.done():
+                stream_task.cancel()
+                try:
+                    await stream_task
+                except asyncio.CancelledError:
+                    pass
+
     def _emit_response(self, response: object, sources: tuple[object, ...]) -> None:
         if sources:
             source_list = ", ".join(getattr(item, "path", str(item)) for item in sources)
@@ -176,9 +230,7 @@ class TerminalApp:
             self._emit_preview(line)
             return True
 
-        response, sources = await self._orchestrator.send_with_context(
-            self._adapter, line, self._session_id
-        )
+        response, sources = await self._send_and_collect_async(line)
         self._emit_response(response, sources)
         return True
 

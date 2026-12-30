@@ -38,6 +38,9 @@ class _FakeAdapter:
     async def connect(self) -> None:
         self._events.append("connect")
 
+    async def discover_capabilities(self) -> None:
+        self._events.append("discover_capabilities")
+
     async def create_session(self) -> AgentSession:
         self._events.append("create_session")
         return AgentSession(
@@ -73,12 +76,13 @@ def test_open_agent_session_lifecycle_and_cleanup() -> None:
         ) as connected:
             assert connected.agent_id is AgentId.CODEX
             assert connected.session_id == expected_session_id
-            assert manager.events == ["start:codex", "connect", "create_session"]
+            assert manager.events == ["start:codex", "connect", "discover_capabilities", "create_session"]
 
     asyncio.run(_run())
     assert manager.events == [
         "start:codex",
         "connect",
+        "discover_capabilities",
         "create_session",
         "disconnect",
         "stop:codex",

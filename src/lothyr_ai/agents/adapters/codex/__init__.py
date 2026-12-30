@@ -100,7 +100,7 @@ def _map_event_category(native_event_type: str) -> AgentEventCategory:
     (ex.: ``item/agentMessage/delta``).
     """
     mapping: dict[str, AgentEventCategory] = {
-        "thread/started": AgentEventCategory.THREAD_STARTED,
+        "thread/started": AgentEventCategory.SESSION_CREATED,
         "thread/status/changed": AgentEventCategory.STATE_CHANGED,
         "thread/readState/changed": AgentEventCategory.STATE_CHANGED,
         "turn/started": AgentEventCategory.AGENT_STARTED,

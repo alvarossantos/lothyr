@@ -53,6 +53,7 @@ async def open_agent_session(
     try:
         adapter = adapter_factory(agent_id, transport)
         await adapter.connect()
+        await adapter.discover_capabilities()
         session = await adapter.create_session()
         yield ConnectedAgentSession(
             agent_id=agent_id,

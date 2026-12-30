@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -11,6 +12,33 @@ from lothyr_ai.core.agent import AgentMessage, AgentMessageRole
 
 DEFAULT_MAX_SOURCES = 5
 DEFAULT_MAX_CONTEXT_CHARS = 2_400
+
+_TOKEN_RE = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ_]+")
+_STOPWORDS = frozenset(
+    {
+        "a", "o", "as", "os", "um", "uma", "de", "do", "da", "dos", "das",
+        "em", "no", "na", "nos", "nas", "por", "para", "com", "sem", "sobre",
+        "que", "qual", "quais", "como", "onde", "quando", "e", "ou", "mas",
+        "se", "me", "te", "eu", "ele", "ela", "vos", "eles", "elas",
+        "tem", "temos", "esta", "está", "estao", "estão", "foi", "sao", "são",
+        "ser", "ter", "resuma", "explique", "mostre", "diga", "fale", "anotado",
+        "the", "and", "or", "for", "with", "about", "what", "how", "is", "are",
+        "in", "on", "of", "to", "an",
+    }
+)
+
+
+def build_fts_query(raw_query: str) -> str:
+    """Convert a natural-language prompt into a forgiving FTS5 OR query."""
+    tokens = _TOKEN_RE.findall(raw_query)
+    if not tokens:
+        return raw_query.strip()
+    filtered = [tok for tok in tokens if len(tok) > 1 and tok.lower() not in _STOPWORDS]
+    terms = filtered or tokens
+    if len(terms) == 1:
+        return terms[0]
+    unique_terms = list(dict.fromkeys(terms))
+    return " OR ".join(unique_terms)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +109,7 @@ class ContextOrchestrator:
 
         raw_snippets: list[ContextSnippet] = []
         try:
-            fts_hits = self._store.search_fts(needle, limit=self._max_sources)
+            fts_hits = self._store.search_fts(build_fts_query(needle), limit=self._max_sources)
             for hit in fts_hits:
                 raw_snippets.append(
                     ContextSnippet(

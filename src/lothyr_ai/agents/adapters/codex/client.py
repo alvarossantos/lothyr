@@ -356,9 +356,11 @@ class JSONRPCClient:
           e responde ao servidor usando o mesmo ``id``.
         """
         jsonrpc = message.get("jsonrpc")
-        if jsonrpc != "2.0":
-            logger.warning("Message without jsonrpc=2.0: %r", message)
+        if jsonrpc is not None and jsonrpc != "2.0":
+            logger.warning("Message with unsupported jsonrpc=%r: %r", jsonrpc, message)
             return
+        if jsonrpc is None:
+            logger.debug("Message omitted jsonrpc field; treating as 2.0: %r", message)
 
         method = message.get("method")
         request_id = message.get("id")
