@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -10,11 +11,14 @@ from dataclasses import dataclass
 from lothyr_ai.config import AppSettings, load_settings
 from lothyr_ai.context.knowledge_store import KnowledgeStoreError
 from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.core.agent import AgentId
+from lothyr_ai.core.errors import AgentError
+from lothyr_ai.orchestration.agent_session import open_agent_session
 from lothyr_ai.orchestration.context_service import (
     DEFAULT_MAX_CONTEXT_CHARS,
     DEFAULT_MAX_SOURCES,
 )
-from lothyr_ai.ui.terminal import run_terminal_chat
+from lothyr_ai.ui.terminal import run_terminal_chat, run_terminal_chat_async
 
 VERSION = "0.1.0"
 
@@ -93,6 +97,12 @@ def _add_chat_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         default=DEFAULT_MAX_CONTEXT_CHARS,
         help="maximum character budget for injected context",
     )
+    chat.add_argument(
+        "--agent",
+        choices=("codex",),
+        default=None,
+        help="connect an agent adapter instead of running in local-preview mode",
+    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -162,18 +172,35 @@ def _run_notes(options: argparse.Namespace) -> int:
     return 1
 
 
+async def _run_chat_with_agent(
+    runtime: object,
+    options: argparse.Namespace,
+) -> int:
+    agent_id = AgentId(options.agent)
+    async with open_agent_session(agent_id) as connected:
+        return await run_terminal_chat_async(
+            runtime,  # type: ignore[arg-type]
+            max_sources=options.max_sources,
+            max_context_chars=options.max_chars,
+            adapter=connected.adapter,
+            session_id=connected.session_id,
+        )
+
+
 def _run_chat(options: argparse.Namespace) -> int:
     try:
         with open_knowledge_runtime(
             vault_path=options.vault,
             index_path=options.index,
         ) as runtime:
-            return run_terminal_chat(
-                runtime,
-                max_sources=options.max_sources,
-                max_context_chars=options.max_chars,
-            )
-    except (KnowledgeStoreError, ValueError) as exc:
+            if options.agent is None:
+                return run_terminal_chat(
+                    runtime,
+                    max_sources=options.max_sources,
+                    max_context_chars=options.max_chars,
+                )
+            return asyncio.run(_run_chat_with_agent(runtime, options))
+    except (KnowledgeStoreError, AgentError, ValueError, RuntimeError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
 

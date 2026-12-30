@@ -137,24 +137,50 @@ class TerminalApp:
         self._output_fn(f"Comando desconhecido: {cmd} (use /help)")
         return True
 
+    def _emit_preview(self, query: str) -> None:
+        enriched = self._orchestrator.build_context(query)
+        if enriched.sources:
+            source_list = ", ".join(item.path for item in enriched.sources)
+            self._output_fn(f"[fontes: {source_list}]")
+        else:
+            self._output_fn("[fontes: nenhuma nota correspondente]")
+        self._output_fn(enriched.prompt)
+
+    def _emit_response(self, response: object, sources: tuple[object, ...]) -> None:
+        if sources:
+            source_list = ", ".join(getattr(item, "path", str(item)) for item in sources)
+            self._output_fn(f"[fontes: {source_list}]")
+        content = getattr(response, "content", response)
+        self._output_fn(str(content))
+
     def _handle_prompt(self, query: str) -> None:
         if self._adapter is None:
-            enriched = self._orchestrator.build_context(query)
-            if enriched.sources:
-                source_list = ", ".join(item.path for item in enriched.sources)
-                self._output_fn(f"[fontes: {source_list}]")
-            else:
-                self._output_fn("[fontes: nenhuma nota correspondente]")
-            self._output_fn(enriched.prompt)
+            self._emit_preview(query)
             return
 
         response, sources = asyncio.run(
             self._orchestrator.send_with_context(self._adapter, query, self._session_id)
         )
-        if sources:
-            source_list = ", ".join(item.path for item in sources)
-            self._output_fn(f"[fontes: {source_list}]")
-        self._output_fn(str(response.content))
+        self._emit_response(response, sources)
+
+    async def handle_line_async(self, raw_line: str) -> bool:
+        """Process one user input line on the active asyncio event loop."""
+        line = raw_line.strip()
+        if not line:
+            return True
+
+        if line.startswith("/"):
+            return self._handle_command(line)
+
+        if self._adapter is None:
+            self._emit_preview(line)
+            return True
+
+        response, sources = await self._orchestrator.send_with_context(
+            self._adapter, line, self._session_id
+        )
+        self._emit_response(response, sources)
+        return True
 
     def run(self) -> int:
         """Run the interactive loop until EOF or /quit."""
@@ -169,6 +195,19 @@ class TerminalApp:
             if not self.handle_line(raw_line):
                 return 0
 
+    async def run_async(self) -> int:
+        """Run the interactive loop on an active asyncio event loop."""
+        self._output_fn("LOTHYR terminal iniciado. Digite /help para ver os comandos.")
+        while True:
+            try:
+                raw_line = await asyncio.to_thread(self._input_fn, "lothyr> ")
+            except (EOFError, KeyboardInterrupt):
+                self._output_fn("")
+                self._output_fn("Sessão encerrada.")
+                return 0
+            if not await self.handle_line_async(raw_line):
+                return 0
+
 
 def run_terminal_chat(
     runtime: KnowledgeRuntime,
@@ -176,6 +215,7 @@ def run_terminal_chat(
     max_sources: int = 5,
     max_context_chars: int = 2_400,
     adapter: AgentAdapter | None = None,
+    session_id: UUID | None = None,
 ) -> int:
     """Create the orchestrator and run the terminal REPL."""
     orchestrator = ContextOrchestrator(
@@ -183,5 +223,23 @@ def run_terminal_chat(
         max_sources=max_sources,
         max_context_chars=max_context_chars,
     )
-    app = TerminalApp(runtime, orchestrator, adapter=adapter)
+    app = TerminalApp(runtime, orchestrator, adapter=adapter, session_id=session_id)
     return app.run()
+
+
+async def run_terminal_chat_async(
+    runtime: KnowledgeRuntime,
+    *,
+    max_sources: int = 5,
+    max_context_chars: int = 2_400,
+    adapter: AgentAdapter | None = None,
+    session_id: UUID | None = None,
+) -> int:
+    """Create the orchestrator and run the terminal REPL on an active event loop."""
+    orchestrator = ContextOrchestrator(
+        runtime.store,
+        max_sources=max_sources,
+        max_context_chars=max_context_chars,
+    )
+    app = TerminalApp(runtime, orchestrator, adapter=adapter, session_id=session_id)
+    return await app.run_async()

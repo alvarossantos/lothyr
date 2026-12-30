@@ -1,0 +1,139 @@
+"""Unit tests for open_agent_session and async terminal chat loop."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+
+from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.core.agent import AgentId, AgentMessage, AgentMessageRole, AgentSession
+from lothyr_ai.orchestration.agent_session import (
+    default_adapter_factory,
+    open_agent_session,
+)
+from lothyr_ai.orchestration.context_service import ContextOrchestrator
+from lothyr_ai.ui.terminal import TerminalApp
+
+
+class _FakeManager:
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    async def start(self, agent_id: AgentId, *, cwd: str | Path | None = None) -> str:
+        self.events.append(f"start:{agent_id.value}")
+        return "fake-transport"
+
+    async def stop(self, agent_id: AgentId, timeout: float = 5.0) -> None:
+        self.events.append(f"stop:{agent_id.value}")
+
+
+class _FakeAdapter:
+    def __init__(self, events: list[str], session_id: UUID) -> None:
+        self._events = events
+        self._session_id = session_id
+
+    async def connect(self) -> None:
+        self._events.append("connect")
+
+    async def create_session(self) -> AgentSession:
+        self._events.append("create_session")
+        return AgentSession(
+            session_id=self._session_id,
+            agent_id=AgentId.CODEX,
+            native_session_id="native-1",
+        )
+
+    async def send_message(self, message: AgentMessage) -> AgentMessage:
+        self._events.append("send_message")
+        return AgentMessage(
+            message_id=uuid4(),
+            session_id=message.session_id,
+            role=AgentMessageRole.ASSISTANT,
+            content=f"ASYNC:{message.content}",
+        )
+
+    async def disconnect(self) -> None:
+        self._events.append("disconnect")
+
+
+def test_open_agent_session_lifecycle_and_cleanup() -> None:
+    manager = _FakeManager()
+    expected_session_id = uuid4()
+
+    async def _run() -> None:
+        async with open_agent_session(
+            AgentId.CODEX,
+            manager=manager,  # type: ignore[arg-type]
+            adapter_factory=lambda agent_id, transport: _FakeAdapter(
+                manager.events, expected_session_id
+            ),  # type: ignore[arg-type,return-value]
+        ) as connected:
+            assert connected.agent_id is AgentId.CODEX
+            assert connected.session_id == expected_session_id
+            assert manager.events == ["start:codex", "connect", "create_session"]
+
+    asyncio.run(_run())
+    assert manager.events == [
+        "start:codex",
+        "connect",
+        "create_session",
+        "disconnect",
+        "stop:codex",
+    ]
+
+
+def test_open_agent_session_cleans_up_on_error() -> None:
+    manager = _FakeManager()
+    expected_session_id = uuid4()
+
+    async def _run() -> None:
+        with pytest.raises(RuntimeError, match="boom"):
+            async with open_agent_session(
+                AgentId.CODEX,
+                manager=manager,  # type: ignore[arg-type]
+                adapter_factory=lambda agent_id, transport: _FakeAdapter(
+                    manager.events, expected_session_id
+                ),  # type: ignore[arg-type,return-value]
+            ):
+                raise RuntimeError("boom")
+
+    asyncio.run(_run())
+    assert manager.events[-2:] == ["disconnect", "stop:codex"]
+
+
+def test_default_adapter_factory_rejects_unsupported_agent() -> None:
+    with pytest.raises(ValueError, match="Unsupported"):
+        default_adapter_factory(AgentId.OPENCODE, object())
+
+
+def test_terminal_run_async_uses_active_event_loop(tmp_path: Path) -> None:
+    events: list[str] = []
+    outputs: list[str] = []
+    inputs = iter(["Arquitetura", "/quit"])
+    session_id = uuid4()
+
+    async def _run() -> None:
+        with open_knowledge_runtime(
+            vault_path=tmp_path / "vault",
+            index_path=tmp_path / "cache" / "index.db",
+        ) as runtime:
+            runtime.store.write_note("arch.md", "# Arquitetura\nAsync loop OK.\n")
+            orch = ContextOrchestrator(runtime.store)
+            app = TerminalApp(
+                runtime,
+                orch,
+                adapter=_FakeAdapter(events, session_id),  # type: ignore[arg-type]
+                session_id=session_id,
+                input_fn=lambda _: next(inputs),
+                output_fn=outputs.append,
+            )
+            assert await app.run_async() == 0
+
+    asyncio.run(_run())
+    joined = "\n".join(outputs)
+    assert "[fontes: arch.md]" in joined
+    assert "ASYNC:" in joined
+    assert events == ["send_message"]
