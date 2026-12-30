@@ -274,8 +274,11 @@ def _run_gui() -> int:
         return 1
 
     _ = QApplication.instance() or QApplication([])
-    # TODO: implementar janela principal na fase de interface
-    return 0
+    from lothyr_ai.ui.desktop.main_window import LothyrMainWindow
+
+    window = LothyrMainWindow()
+    window.show()
+    return int(QApplication.instance().exec())
 
 
 def main(argv: Sequence[str] | None = None) -> int:

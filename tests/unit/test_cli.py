@@ -113,18 +113,37 @@ def test_gui_without_pyside6_returns_error(monkeypatch, capsys):
 def test_gui_with_pyside6_mock(monkeypatch):
     """`gui` inicializa quando PySide6 está disponível (mock)."""
     class FakeQApplication:
+        _inst = None
+
         def __init__(self, args=None):
             self.args = args
+            FakeQApplication._inst = self
+
+        @staticmethod
+        def instance():
+            return FakeQApplication._inst
+
+        def exec(self):
+            return 0
+
+    class FakeWindow:
+        def __init__(self):
+            self.shown = False
+
+        def show(self):
+            self.shown = True
 
     pyside6_module = types.ModuleType("PySide6")
     qtwidgets_module = types.ModuleType("PySide6.QtWidgets")
     qtwidgets_module.QApplication = FakeQApplication
-    qtwidgets_module.QApplication.instance = staticmethod(lambda: None)
-
     pyside6_module.QtWidgets = qtwidgets_module
+
+    fake_mw_module = types.ModuleType("lothyr_ai.ui.desktop.main_window")
+    fake_mw_module.LothyrMainWindow = FakeWindow
 
     monkeypatch.setitem(sys.modules, "PySide6", pyside6_module)
     monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", qtwidgets_module)
+    monkeypatch.setitem(sys.modules, "lothyr_ai.ui.desktop.main_window", fake_mw_module)
 
     original_import = __import__
 

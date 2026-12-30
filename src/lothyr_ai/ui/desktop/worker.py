@@ -1,0 +1,148 @@
+"""Background asyncio worker bridging LOTHYR services with Qt signals."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QThread, Signal
+
+from lothyr_ai.context.knowledge_store import KnowledgeStoreError
+from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.core.agent import AgentId
+from lothyr_ai.core.errors import AgentError
+from lothyr_ai.orchestration.agent_session import open_agent_session
+from lothyr_ai.orchestration.context_service import ContextOrchestrator
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from lothyr_ai.agents.base import AgentAdapter
+
+
+class TurnWorker(QThread):
+    """Execute a single chat turn outside the Qt UI thread."""
+
+    sources_ready = Signal(list, int)
+    delta_received = Signal(str)
+    turn_finished = Signal(str)
+    turn_cancelled = Signal()
+    turn_failed = Signal(str)
+
+    def __init__(
+        self,
+        query: str,
+        *,
+        agent_name: str | None = None,
+        max_sources: int = 5,
+        max_chars: int = 8000,
+    ) -> None:
+        super().__init__()
+        self._query = query
+        self._agent_name = agent_name
+        self._max_sources = max_sources
+        self._max_chars = max_chars
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._task: asyncio.Task[None] | None = None
+
+    def cancel_turn(self) -> None:
+        """Request cancellation of the active asyncio task."""
+        loop = self._loop
+        task = self._task
+        if loop is not None and task is not None and not task.done():
+            loop.call_soon_threadsafe(task.cancel)
+
+    def run(self) -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        self._loop = loop
+        try:
+            self._task = loop.create_task(self._execute())
+            loop.run_until_complete(self._task)
+        except asyncio.CancelledError:
+            self.turn_cancelled.emit()
+        except (KnowledgeStoreError, AgentError, ValueError, RuntimeError, OSError) as exc:
+            self.turn_failed.emit(str(exc))
+        finally:
+            self._task = None
+            self._loop = None
+            loop.close()
+
+    async def _execute(self) -> None:
+        with open_knowledge_runtime() as runtime:
+            orch = ContextOrchestrator(
+                runtime.store,
+                max_sources=self._max_sources,
+                max_context_chars=self._max_chars,
+            )
+            enriched = orch.build_context(self._query)
+            sources = [src.path for src in enriched.sources]
+            ctx_pct = min(99, max(2, round(len(enriched.prompt) / 160))) if sources else 0
+            self.sources_ready.emit(sources, ctx_pct)
+
+            if not self._agent_name or self._agent_name == "local-preview":
+                note_info = ", ".join(sources) if sources else "nenhuma nota encontrada"
+                self.turn_finished.emit(
+                    f"(preview sem agente conectado — fontes do vault: {note_info})"
+                )
+                return
+
+            agent_id = AgentId(self._agent_name)
+            async with open_agent_session(agent_id) as connected:
+                await self._stream_with_adapter(
+                    connected.adapter, connected.session_id, orch
+                )
+
+    async def _stream_with_adapter(
+        self,
+        adapter: AgentAdapter,
+        session_id: UUID,
+        orch: ContextOrchestrator,
+    ) -> None:
+        chunks: list[str] = []
+        done = asyncio.Event()
+        stream_fn = getattr(adapter, "stream_events", None)
+
+        async def _consume() -> None:
+            if not callable(stream_fn):
+                return
+            async for ev in stream_fn(session_id):
+                ev_type = getattr(ev, "native_event_type", "")
+                payload = getattr(ev, "native_payload", None) or {}
+                if ev_type == "item/agentMessage/delta":
+                    delta = payload.get("delta")
+                    if isinstance(delta, str) and delta:
+                        chunks.append(delta)
+                        self.delta_received.emit(delta)
+                elif ev_type == "turn/completed":
+                    done.set()
+                    break
+
+        stream_task = asyncio.create_task(_consume()) if callable(stream_fn) else None
+        try:
+            response, _ = await orch.send_with_context(adapter, self._query, session_id)
+            content = getattr(response, "content", "")
+            if content:
+                self.turn_finished.emit(content)
+                return
+            if stream_task is not None:
+                try:
+                    await asyncio.wait_for(done.wait(), timeout=60.0)
+                except TimeoutError:
+                    pass
+            self.turn_finished.emit("".join(chunks))
+        except asyncio.CancelledError:
+            cancel_fn = getattr(adapter, "cancel", None)
+            if callable(cancel_fn):
+                try:
+                    await cancel_fn(session_id)
+                except (AgentError, OSError, RuntimeError):
+                    pass
+            raise
+        finally:
+            if stream_task is not None and not stream_task.done():
+                stream_task.cancel()
+                try:
+                    await stream_task
+                except asyncio.CancelledError:
+                    pass
