@@ -6,6 +6,10 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from lothyr_ai.context.fts_index import FTSIndex
 
 MARKDOWN_SUFFIX = ".md"
 
@@ -71,8 +75,14 @@ def _extract_title(content: str, fallback: str) -> str:
 class KnowledgeStore:
     """Read, list, write, and search Markdown notes inside a root directory."""
 
-    def __init__(self, root: Path | str) -> None:
+    def __init__(
+        self,
+        root: Path | str,
+        *,
+        fts_index: FTSIndex | None = None,
+    ) -> None:
         self._root = Path(root).expanduser().resolve()
+        self._fts_index = fts_index
 
     @property
     def root(self) -> Path:
@@ -199,12 +209,42 @@ class KnowledgeStore:
             mtime_ns=stat.st_mtime_ns,
         )
 
+    def sync_index(self, subdir: str = "") -> object:
+        """Sincroniza o índice FTS5 incremental com o conteúdo atual do vault."""
+        if self._fts_index is None:
+            raise KnowledgeStoreError(
+                "FTSIndex não configurado para este KnowledgeStore"
+            )
+        return self._fts_index.sync(self, subdir=subdir)
+
+    def search_fts(self, query: str, *, limit: int = 20) -> list:
+        """Busca notas usando o índice FTS5 (BM25), se configurado."""
+        if self._fts_index is None:
+            raise KnowledgeStoreError(
+                "FTSIndex não configurado para este KnowledgeStore"
+            )
+        return self._fts_index.search(query, limit=limit)
+
     def search_notes(self, query: str, *, limit: int = 20) -> list[SearchHit]:
-        """Perform a simple case-insensitive substring search over notes."""
+        """Perform a case-insensitive substring search over notes.
+
+        Delegates to the FTS5 index when one is configured; otherwise falls back
+        to the original line-level textual search.
+        """
         needle = query.strip().casefold()
         if not needle or limit <= 0:
             return []
-
+        if self._fts_index is not None:
+            hits = self._fts_index.search(query, limit=limit)
+            return [
+                SearchHit(
+                    path=hit.path,
+                    title=hit.title,
+                    line_number=1,
+                    snippet=hit.snippet,
+                )
+                for hit in hits
+            ]
         hits: list[SearchHit] = []
         for summary in self.list_notes():
             doc = self.read_note(summary.path)

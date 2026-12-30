@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from lothyr_ai.context.fts_index import FTSIndex
 from lothyr_ai.context.knowledge_store import (
     KnowledgeStore,
+    KnowledgeStoreError,
     NoteExistsError,
     NoteNotFoundError,
     NotePathError,
@@ -123,3 +125,40 @@ def test_search_notes_case_insensitive_and_limited(tmp_path: Path) -> None:
 
     assert store.search_notes("   ") == []
     assert store.search_notes("quiet-md", limit=0) == []
+
+
+def test_search_notes_without_fts_index_uses_textual_fallback(tmp_path: Path) -> None:
+    store = KnowledgeStore(tmp_path)
+    store.write_note("a.md", "# Alpha\nLine with QUIET-MD integration\n")
+
+    hits = store.search_notes("quiet-md")
+    assert len(hits) == 1
+    assert hits[0].path == "a.md"
+    assert hits[0].title == "Alpha"
+
+
+def test_search_notes_with_fts_index_delegates_to_bm25(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    db_path = tmp_path / "cache" / "index.db"
+    index = FTSIndex(db_path)
+    store_with_index = KnowledgeStore(vault, fts_index=index)
+
+    store_with_index.write_note("a.md", "# Alpha\nUnique token zebra.\n")
+    store_with_index.write_note("b.md", "# Beta\nCommon token apple.\n")
+    store_with_index.sync_index()
+
+    hits = store_with_index.search_notes("zebra")
+    assert len(hits) == 1
+    assert hits[0].path == "a.md"
+
+    hits = store_with_index.search_notes("apple")
+    assert len(hits) == 1
+    assert hits[0].path == "b.md"
+
+
+def test_sync_index_and_search_fts_raise_without_index(tmp_path: Path) -> None:
+    store = KnowledgeStore(tmp_path)
+    with pytest.raises(KnowledgeStoreError):
+        store.sync_index()
+    with pytest.raises(KnowledgeStoreError):
+        store.search_fts("anything")
