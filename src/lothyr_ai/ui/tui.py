@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -383,7 +384,7 @@ class LothyrTUI(App[None]):
 
     def _append_user(self, text: str) -> None:
         p = self.palette
-        self._transcript.append(f"\n[bold]você[/] [{p.muted}]›[/] {text}")
+        self._transcript.append(f"\n[bold]você[/] [{p.muted}]›[/] {escape(text)}")
         self._render_log()
 
     def action_cycle_theme(self) -> None:
@@ -495,7 +496,7 @@ class LothyrTUI(App[None]):
                     delta = payload.get("delta")
                     if isinstance(delta, str) and delta:
                         chunks.append(delta)
-                        self._transcript[msg_idx] = f"{prefix}{''.join(chunks)}"
+                        self._transcript[msg_idx] = f"{prefix}{escape(''.join(chunks))}"
                         self._render_log()
                 elif ev_type == "turn/completed":
                     done.set()
@@ -508,7 +509,7 @@ class LothyrTUI(App[None]):
             )
             content = getattr(response, "content", "")
             if content:
-                self._transcript[msg_idx] = f"{prefix}{content}"
+                self._transcript[msg_idx] = f"{prefix}{escape(content)}"
                 self._render_log()
                 return
 
@@ -528,7 +529,7 @@ class LothyrTUI(App[None]):
                 except (AgentError, OSError, RuntimeError) as exc:
                     self._append_system(f"[aviso: falha ao cancelar turno: {exc}]")
             self._transcript[msg_idx] = (
-                f"{prefix}{''.join(chunks)} [{p.warning}][turno cancelado][/]"
+                rf"{prefix}{escape(''.join(chunks))} [{p.warning}]\[turno cancelado][/]"
             )
             self._render_log()
         finally:
