@@ -199,7 +199,11 @@ def _run_chat(options: argparse.Namespace) -> int:
                     max_sources=options.max_sources,
                     max_context_chars=options.max_chars,
                 )
-            return asyncio.run(_run_chat_with_agent(runtime, options))
+            try:
+                return asyncio.run(_run_chat_with_agent(runtime, options))
+            except KeyboardInterrupt:
+                print("\nEncerrando LOTHYR terminal.")
+                return 0
     except (KnowledgeStoreError, AgentError, ValueError, RuntimeError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
