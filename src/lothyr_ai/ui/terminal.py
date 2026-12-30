@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import signal
 from collections.abc import Callable
 from uuid import UUID, uuid4
 
 from lothyr_ai.agents.base import AgentAdapter
 from lothyr_ai.context.knowledge_store import KnowledgeStoreError
 from lothyr_ai.context.runtime import KnowledgeRuntime
+from lothyr_ai.core.errors import AgentError
 from lothyr_ai.orchestration.context_service import ContextOrchestrator
 
 HELP_TEXT = """Comandos disponíveis:
@@ -146,20 +148,45 @@ class TerminalApp:
             self._output_fn("[fontes: nenhuma nota correspondente]")
         self._output_fn(enriched.prompt)
 
+    def _stream_write(self, chunk: str) -> None:
+        if self._output_fn is print:
+            print(chunk, end="", flush=True)
+        else:
+            self._output_fn(chunk)
+
+    async def _cancel_active_turn(self) -> None:
+        cancel_fn = getattr(self._adapter, "cancel", None)
+        if not callable(cancel_fn) or self._session_id is None:
+            return
+        try:
+            await cancel_fn(self._session_id)
+        except (AgentError, OSError, RuntimeError) as exc:
+            self._output_fn(f"[aviso: falha ao cancelar turno: {exc}]")
+
     async def _send_and_collect_async(
         self, query: str
-    ) -> tuple[object, tuple[object, ...]]:
+    ) -> tuple[object, tuple[object, ...], bool]:
+        """Send query and stream deltas live. Returns (content, sources, already_streamed)."""
         stream_fn = getattr(self._adapter, "stream_events", None)
         if not callable(stream_fn):
-            return await self._orchestrator.send_with_context(
+            response, sources = await self._orchestrator.send_with_context(
                 self._adapter, query, self._session_id
             )
+            return response, sources, False
+
+        enriched = self._orchestrator.build_context(query)
+        sources = enriched.sources
+        if sources:
+            source_list = ", ".join(getattr(item, "path", str(item)) for item in sources)
+            self._output_fn(f"[fontes: {source_list}]")
 
         chunks: list[str] = []
         completed_text: list[str] = []
         done = asyncio.Event()
+        streamed_any = False
 
         async def _consume() -> None:
+            nonlocal streamed_any
             async for event in stream_fn(self._session_id):
                 event_type = getattr(event, "native_event_type", "")
                 payload = getattr(event, "native_payload", None) or {}
@@ -167,6 +194,8 @@ class TerminalApp:
                     delta = payload.get("delta")
                     if isinstance(delta, str) and delta:
                         chunks.append(delta)
+                        streamed_any = True
+                        self._stream_write(delta)
                 elif event_type in ("item/agentMessage/completed", "item/completed"):
                     final_text = payload.get("text")
                     if isinstance(final_text, str) and final_text:
@@ -176,23 +205,59 @@ class TerminalApp:
                     break
 
         stream_task = asyncio.create_task(_consume())
+        loop = asyncio.get_running_loop()
+        interrupted = False
+
+        def _on_sigint() -> None:
+            nonlocal interrupted
+            interrupted = True
+            done.set()
+
+        installed_sigint = False
         try:
-            response, sources = await self._orchestrator.send_with_context(
+            loop.add_signal_handler(signal.SIGINT, _on_sigint)
+            installed_sigint = True
+        except (NotImplementedError, RuntimeError):
+            pass
+
+        try:
+            response, _ = await self._orchestrator.send_with_context(
                 self._adapter, query, self._session_id
             )
             if getattr(response, "content", ""):
-                return response, sources
+                return response, sources, False
+
             try:
                 await asyncio.wait_for(done.wait(), timeout=60.0)
             except TimeoutError:
                 pass
-            text = (
-                completed_text[-1]
-                if completed_text
-                else "".join(chunks)
-            )
-            return text or "(sem resposta do agente)", sources
+
+            if interrupted:
+                await self._cancel_active_turn()
+                if streamed_any and self._output_fn is print:
+                    print(flush=True)
+                self._output_fn("[turno cancelado]")
+                return "", sources, True
+
+            if streamed_any:
+                if self._output_fn is print:
+                    print(flush=True)
+                return "".join(chunks), sources, True
+
+            text = completed_text[-1] if completed_text else ""
+            return text or "(sem resposta do agente)", sources, False
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            await self._cancel_active_turn()
+            if streamed_any and self._output_fn is print:
+                print(flush=True)
+            self._output_fn("[turno cancelado]")
+            return "", sources, True
         finally:
+            if installed_sigint:
+                try:
+                    loop.remove_signal_handler(signal.SIGINT)
+                except (NotImplementedError, RuntimeError):
+                    pass
             if not stream_task.done():
                 stream_task.cancel()
                 try:
@@ -230,8 +295,9 @@ class TerminalApp:
             self._emit_preview(line)
             return True
 
-        response, sources = await self._send_and_collect_async(line)
-        self._emit_response(response, sources)
+        response, sources, already_streamed = await self._send_and_collect_async(line)
+        if not already_streamed:
+            self._emit_response(response, sources)
         return True
 
     def run(self) -> int:

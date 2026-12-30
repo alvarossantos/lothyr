@@ -141,3 +141,119 @@ def test_terminal_run_async_uses_active_event_loop(tmp_path: Path) -> None:
     assert "[fontes: arch.md]" in joined
     assert "ASYNC:" in joined
     assert events == ["send_message"]
+
+
+class _StreamingFakeAdapter(_FakeAdapter):
+    def __init__(self, events: list[str], session_id: UUID, *, hang: bool = False) -> None:
+        super().__init__(events, session_id)
+        self._hang = hang
+        self._turn_started = asyncio.Event()
+
+    async def send_message(self, message: AgentMessage) -> AgentMessage:
+        self._events.append("send_message")
+        self._turn_started.set()
+        return AgentMessage(
+            message_id=uuid4(),
+            session_id=message.session_id,
+            role=AgentMessageRole.ASSISTANT,
+            content="",
+        )
+
+    async def stream_events(self, session_id: UUID):
+        await self._turn_started.wait()
+        from lothyr_ai.core.events import AgentEvent, AgentEventCategory
+
+        yield AgentEvent(
+            event_id=uuid4(),
+            category=AgentEventCategory.MESSAGE_RECEIVED,
+            native_event_type="item/agentMessage/delta",
+            native_payload={"delta": "Olá "},
+            agent_id=AgentId.CODEX.value,
+            session_id=session_id,
+            native_session_id="native-1",
+            correlation_id=None,
+        )
+        yield AgentEvent(
+            event_id=uuid4(),
+            category=AgentEventCategory.MESSAGE_RECEIVED,
+            native_event_type="item/agentMessage/delta",
+            native_payload={"delta": "mundo!"},
+            agent_id=AgentId.CODEX.value,
+            session_id=session_id,
+            native_session_id="native-1",
+            correlation_id=None,
+        )
+        if self._hang:
+            await asyncio.sleep(30)
+        yield AgentEvent(
+            event_id=uuid4(),
+            category=AgentEventCategory.AGENT_STOPPED,
+            native_event_type="turn/completed",
+            native_payload={},
+            agent_id=AgentId.CODEX.value,
+            session_id=session_id,
+            native_session_id="native-1",
+            correlation_id=None,
+        )
+
+    async def cancel(self, session_id: UUID) -> None:
+        self._events.append("cancel")
+
+
+def test_terminal_streams_deltas_and_sources_before_completion(tmp_path: Path) -> None:
+    events: list[str] = []
+    outputs: list[str] = []
+    inputs = iter(["Arquitetura", "/quit"])
+    session_id = uuid4()
+
+    async def _run() -> None:
+        with open_knowledge_runtime(
+            vault_path=tmp_path / "vault",
+            index_path=tmp_path / "cache" / "index.db",
+        ) as runtime:
+            runtime.store.write_note("arch.md", "# Arquitetura\nStreaming OK.\n")
+            orch = ContextOrchestrator(runtime.store)
+            app = TerminalApp(
+                runtime,
+                orch,
+                adapter=_StreamingFakeAdapter(events, session_id),  # type: ignore[arg-type]
+                session_id=session_id,
+                input_fn=lambda _: next(inputs),
+                output_fn=outputs.append,
+            )
+            assert await app.run_async() == 0
+
+    asyncio.run(_run())
+    assert "[fontes: arch.md]" in outputs
+    assert "Olá " in outputs
+    assert "mundo!" in outputs
+    assert events == ["send_message"]
+
+
+def test_terminal_cancels_turn_on_cancelled_error(tmp_path: Path) -> None:
+    events: list[str] = []
+    outputs: list[str] = []
+    session_id = uuid4()
+
+    async def _run() -> None:
+        with open_knowledge_runtime(
+            vault_path=tmp_path / "vault",
+            index_path=tmp_path / "cache" / "index.db",
+        ) as runtime:
+            runtime.store.write_note("arch.md", "# Arquitetura\nCancel OK.\n")
+            orch = ContextOrchestrator(runtime.store)
+            app = TerminalApp(
+                runtime,
+                orch,
+                adapter=_StreamingFakeAdapter(events, session_id, hang=True),  # type: ignore[arg-type]
+                session_id=session_id,
+                output_fn=outputs.append,
+            )
+            task = asyncio.create_task(app.handle_line_async("Arquitetura"))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            assert await task is True
+
+    asyncio.run(_run())
+    assert "cancel" in events
+    assert "[turno cancelado]" in outputs
