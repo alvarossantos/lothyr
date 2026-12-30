@@ -155,11 +155,39 @@ class ContextOrchestrator:
         selected: list[ContextSnippet] = []
         used_chars = 0
         for item in raw_snippets:
-            entry_len = len(item.path) + len(item.title) + len(item.snippet) + 8
-            if selected and used_chars + entry_len > self._max_context_chars:
-                break
-            selected.append(item)
+            body = item.snippet
+            try:
+                doc = self._store.read_note(item.path)
+                content = getattr(doc, "content", "").strip()
+                if content:
+                    body = content
+            except KnowledgeStoreError:
+                pass
+
+            overhead = len(item.path) + len(item.title) + 8
+            remaining = self._max_context_chars - used_chars - overhead
+            if remaining <= 0:
+                if selected:
+                    break
+                remaining = max(1, self._max_context_chars - overhead)
+
+            if len(body) > remaining:
+                if remaining > 3:
+                    body = body[: remaining - 3].rstrip() + "..."
+                else:
+                    body = body[:remaining]
+
+            enriched_item = ContextSnippet(
+                path=item.path,
+                title=item.title,
+                snippet=body,
+                score=item.score,
+            )
+            entry_len = overhead + len(enriched_item.snippet)
+            selected.append(enriched_item)
             used_chars += entry_len
+            if used_chars >= self._max_context_chars:
+                break
         return tuple(selected)
 
     def build_context(self, query: str) -> EnrichedPrompt:
@@ -169,7 +197,12 @@ class ContextOrchestrator:
         if not block:
             prompt = query
         else:
-            prompt = f"{block}\n\n[Pergunta]\n{query}"
+            instruction = (
+                "As notas abaixo vieram do vault local XDG do usuário "
+                "(não do workspace do repositório). Use esse conteúdo "
+                "diretamente e não procure esses arquivos no disco."
+            )
+            prompt = f"{instruction}\n\n{block}\n\n[Pergunta]\n{query}"
         return EnrichedPrompt(query=query, prompt=prompt, sources=sources)
 
     def build_message(
