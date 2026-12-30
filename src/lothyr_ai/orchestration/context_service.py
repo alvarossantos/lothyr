@@ -28,16 +28,24 @@ _STOPWORDS = frozenset(
 )
 
 
-def build_fts_query(raw_query: str) -> str:
-    """Convert a natural-language prompt into a forgiving FTS5 OR query."""
+def extract_search_terms(raw_query: str) -> list[str]:
+    """Extract deduplicated, meaningful search terms from a prompt."""
     tokens = _TOKEN_RE.findall(raw_query)
     if not tokens:
-        return raw_query.strip()
+        stripped = raw_query.strip()
+        return [stripped] if stripped else []
     filtered = [tok for tok in tokens if len(tok) > 1 and tok.lower() not in _STOPWORDS]
     terms = filtered or tokens
-    if len(terms) == 1:
-        return terms[0]
-    unique_terms = list(dict.fromkeys(terms))
+    return list(dict.fromkeys(terms))
+
+
+def build_fts_query(raw_query: str) -> str:
+    """Convert a natural-language prompt into a forgiving FTS5 OR query."""
+    unique_terms = extract_search_terms(raw_query)
+    if not unique_terms:
+        return raw_query.strip()
+    if len(unique_terms) == 1:
+        return unique_terms[0]
     return " OR ".join(unique_terms)
 
 
@@ -109,8 +117,22 @@ class ContextOrchestrator:
 
         raw_snippets: list[ContextSnippet] = []
         try:
-            fts_hits = self._store.search_fts(build_fts_query(needle), limit=self._max_sources)
-            for hit in fts_hits:
+            terms = extract_search_terms(needle)
+            best_by_path: dict[str, tuple[int, object]] = {}
+            for term in terms:
+                for hit in self._store.search_fts(term, limit=self._max_sources):
+                    prev = best_by_path.get(hit.path)
+                    if prev is None:
+                        best_by_path[hit.path] = (1, hit)
+                    else:
+                        count, best_hit = prev
+                        chosen = hit if hit.score < best_hit.score else best_hit
+                        best_by_path[hit.path] = (count + 1, chosen)
+            ranked = sorted(
+                best_by_path.values(),
+                key=lambda item: (-item[0], item[1].score, item[1].path),
+            )[: self._max_sources]
+            for _, hit in ranked:
                 raw_snippets.append(
                     ContextSnippet(
                         path=hit.path,
