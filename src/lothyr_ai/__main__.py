@@ -103,6 +103,17 @@ def _add_chat_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         default=None,
         help="connect an agent adapter instead of running in local-preview mode",
     )
+    chat.add_argument(
+        "--theme",
+        choices=("shell", "figma-dark", "tokyo-night", "catppuccin-mocha", "nord"),
+        default=None,
+        help="TUI theme (saved as preference for future runs)",
+    )
+    chat.add_argument(
+        "--plain",
+        action="store_true",
+        help="use the plain sequential terminal UI instead of the Textual TUI",
+    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -178,13 +189,35 @@ async def _run_chat_with_agent(
 ) -> int:
     agent_id = AgentId(options.agent)
     async with open_agent_session(agent_id) as connected:
-        return await run_terminal_chat_async(
-            runtime,  # type: ignore[arg-type]
+        if options.plain:
+            return await run_terminal_chat_async(
+                runtime,  # type: ignore[arg-type]
+                max_sources=options.max_sources,
+                max_context_chars=options.max_chars,
+                adapter=connected.adapter,
+                session_id=connected.session_id,
+            )
+
+        from lothyr_ai.orchestration.context_service import ContextOrchestrator
+        from lothyr_ai.ui.tui import LothyrTUI, save_theme
+
+        if options.theme is not None:
+            save_theme(options.theme)
+        orch = ContextOrchestrator(
+            runtime.store,  # type: ignore[attr-defined]
             max_sources=options.max_sources,
             max_context_chars=options.max_chars,
+        )
+        app = LothyrTUI(
+            runtime,  # type: ignore[arg-type]
+            orch,
             adapter=connected.adapter,
             session_id=connected.session_id,
+            agent_label=options.agent,
+            theme_name=options.theme,
         )
+        await app.run_async()
+        return 0
 
 
 def _run_chat(options: argparse.Namespace) -> int:
@@ -194,11 +227,30 @@ def _run_chat(options: argparse.Namespace) -> int:
             index_path=options.index,
         ) as runtime:
             if options.agent is None:
-                return run_terminal_chat(
-                    runtime,
+                if options.plain:
+                    return run_terminal_chat(
+                        runtime,
+                        max_sources=options.max_sources,
+                        max_context_chars=options.max_chars,
+                    )
+
+                from lothyr_ai.orchestration.context_service import ContextOrchestrator
+                from lothyr_ai.ui.tui import LothyrTUI, save_theme
+
+                if options.theme is not None:
+                    save_theme(options.theme)
+                orch = ContextOrchestrator(
+                    runtime.store,
                     max_sources=options.max_sources,
                     max_context_chars=options.max_chars,
                 )
+                app = LothyrTUI(
+                    runtime,
+                    orch,
+                    theme_name=options.theme,
+                )
+                app.run()
+                return 0
             try:
                 return asyncio.run(_run_chat_with_agent(runtime, options))
             except KeyboardInterrupt:
@@ -230,8 +282,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = list(argv) if argv is not None else None
     if args == [] or (args is None and not sys.argv[1:]):
-        parser.print_help()
-        return 0
+        args = ["chat"]
 
     options = parser.parse_args(args)
     if options.command == "run":

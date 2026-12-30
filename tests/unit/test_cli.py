@@ -72,9 +72,19 @@ def test_run_uses_default_settings_when_file_missing(monkeypatch):
     assert calls[0].version == "0.1.0"
 
 
-def test_no_arguments_prints_help_and_succeeds(capsys):
+def test_no_arguments_launches_chat_tui(monkeypatch):
+    called = []
+
+    def fake_run_chat(options):
+        called.append(options)
+        return 0
+
+    monkeypatch.setattr(cli, "_run_chat", fake_run_chat)
     assert cli.main([]) == 0
-    assert "usage: lothyr" in capsys.readouterr().out
+    assert len(called) == 1
+    assert called[0].command == "chat"
+    assert called[0].plain is False
+    assert called[0].theme is None
 
 
 def test_gui_without_pyside6_returns_error(monkeypatch, capsys):
