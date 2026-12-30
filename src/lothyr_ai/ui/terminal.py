@@ -1,0 +1,187 @@
+"""Interactive terminal REPL for testing LOTHYR knowledge orchestration."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from uuid import UUID, uuid4
+
+from lothyr_ai.agents.base import AgentAdapter
+from lothyr_ai.context.knowledge_store import KnowledgeStoreError
+from lothyr_ai.context.runtime import KnowledgeRuntime
+from lothyr_ai.orchestration.context_service import ContextOrchestrator
+
+HELP_TEXT = """Comandos disponíveis:
+  /help                  Mostra esta ajuda
+  /status                Mostra vault, índice e disponibilidade do quiet-md
+  /notes [subdir]        Lista notas Markdown
+  /search <consulta>     Busca notas no índice FTS5 (ou fallback textual)
+  /read <caminho.md>     Lê uma nota
+  /save <caminho.md> | <conteúdo>  Grava nota e sincroniza o índice
+  /sync [subdir]         Sincroniza o índice FTS5
+  /quit                  Encerra a sessão
+
+Qualquer outro texto busca contexto nas notas e envia ao agente
+(ou exibe o prompt enriquecido em modo local se nenhum adapter estiver ativo)."""
+
+
+class TerminalApp:
+    """Line-oriented terminal interface backed by KnowledgeRuntime."""
+
+    def __init__(
+        self,
+        runtime: KnowledgeRuntime,
+        orchestrator: ContextOrchestrator,
+        *,
+        adapter: AgentAdapter | None = None,
+        session_id: UUID | None = None,
+        input_fn: Callable[[str], str] = input,
+        output_fn: Callable[[str], None] = print,
+    ) -> None:
+        self._runtime = runtime
+        self._orchestrator = orchestrator
+        self._adapter = adapter
+        self._session_id = session_id or uuid4()
+        self._input_fn = input_fn
+        self._output_fn = output_fn
+
+    @property
+    def session_id(self) -> UUID:
+        """Return the active terminal session UUID."""
+        return self._session_id
+
+    def handle_line(self, raw_line: str) -> bool:
+        """Process one user input line. Return False when the session should exit."""
+        line = raw_line.strip()
+        if not line:
+            return True
+
+        if line.startswith("/"):
+            return self._handle_command(line)
+
+        self._handle_prompt(line)
+        return True
+
+    def _handle_command(self, line: str) -> bool:
+        parts = line.split(maxsplit=1)
+        cmd = parts[0].lower()
+        arg = parts[1].strip() if len(parts) > 1 else ""
+
+        if cmd in {"/quit", "/exit"}:
+            self._output_fn("Sessão encerrada.")
+            return False
+
+        if cmd == "/help":
+            self._output_fn(HELP_TEXT)
+            return True
+
+        if cmd == "/status":
+            quiet_state = "available" if self._runtime.quiet_available else "unavailable"
+            agent_state = "connected" if self._adapter is not None else "local-preview"
+            self._output_fn(f"session: {self._session_id}")
+            self._output_fn(f"vault: {self._runtime.store.root}")
+            self._output_fn(f"index: {self._runtime.index.db_path}")
+            self._output_fn(f"quiet: {quiet_state}")
+            self._output_fn(f"agent: {agent_state}")
+            return True
+
+        try:
+            if cmd == "/notes":
+                summaries = self._runtime.store.list_notes(subdir=arg)
+                if not summaries:
+                    self._output_fn("(nenhuma nota encontrada)")
+                for item in summaries:
+                    self._output_fn(f"{item.path}\t{item.title}")
+                return True
+
+            if cmd == "/search":
+                if not arg:
+                    self._output_fn("Uso: /search <consulta>")
+                    return True
+                sources = self._orchestrator.retrieve(arg)
+                if not sources:
+                    self._output_fn("(nenhum resultado)")
+                for item in sources:
+                    self._output_fn(f"{item.path}\t{item.title}\t{item.snippet}")
+                return True
+
+            if cmd == "/read":
+                if not arg:
+                    self._output_fn("Uso: /read <caminho.md>")
+                    return True
+                doc = self._runtime.store.read_note(arg)
+                self._output_fn(doc.content.rstrip("\n"))
+                return True
+
+            if cmd == "/save":
+                if "|" not in arg:
+                    self._output_fn("Uso: /save <caminho.md> | <conteúdo>")
+                    return True
+                path, content = arg.split("|", maxsplit=1)
+                doc = self._runtime.store.write_note(path.strip(), content.lstrip() + "\n")
+                self._runtime.store.sync_index()
+                self._output_fn(f"Salvo: {doc.path}")
+                return True
+
+            if cmd == "/sync":
+                stats = self._runtime.store.sync_index(subdir=arg)
+                self._output_fn(
+                    f"added={stats.added} updated={stats.updated} "
+                    f"removed={stats.removed} unchanged={stats.unchanged}"
+                )
+                return True
+        except KnowledgeStoreError as exc:
+            self._output_fn(f"Erro: {exc}")
+            return True
+
+        self._output_fn(f"Comando desconhecido: {cmd} (use /help)")
+        return True
+
+    def _handle_prompt(self, query: str) -> None:
+        if self._adapter is None:
+            enriched = self._orchestrator.build_context(query)
+            if enriched.sources:
+                source_list = ", ".join(item.path for item in enriched.sources)
+                self._output_fn(f"[fontes: {source_list}]")
+            else:
+                self._output_fn("[fontes: nenhuma nota correspondente]")
+            self._output_fn(enriched.prompt)
+            return
+
+        response, sources = asyncio.run(
+            self._orchestrator.send_with_context(self._adapter, query, self._session_id)
+        )
+        if sources:
+            source_list = ", ".join(item.path for item in sources)
+            self._output_fn(f"[fontes: {source_list}]")
+        self._output_fn(str(response.content))
+
+    def run(self) -> int:
+        """Run the interactive loop until EOF or /quit."""
+        self._output_fn("LOTHYR terminal iniciado. Digite /help para ver os comandos.")
+        while True:
+            try:
+                raw_line = self._input_fn("lothyr> ")
+            except (EOFError, KeyboardInterrupt):
+                self._output_fn("")
+                self._output_fn("Sessão encerrada.")
+                return 0
+            if not self.handle_line(raw_line):
+                return 0
+
+
+def run_terminal_chat(
+    runtime: KnowledgeRuntime,
+    *,
+    max_sources: int = 5,
+    max_context_chars: int = 2_400,
+    adapter: AgentAdapter | None = None,
+) -> int:
+    """Create the orchestrator and run the terminal REPL."""
+    orchestrator = ContextOrchestrator(
+        runtime.store,
+        max_sources=max_sources,
+        max_context_chars=max_context_chars,
+    )
+    app = TerminalApp(runtime, orchestrator, adapter=adapter)
+    return app.run()

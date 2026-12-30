@@ -1,0 +1,155 @@
+"""Orchestration helper that injects Markdown knowledge context into agent messages."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID, uuid4
+
+from lothyr_ai.agents.base import AgentAdapter
+from lothyr_ai.context.knowledge_store import KnowledgeStore, KnowledgeStoreError
+from lothyr_ai.core.agent import AgentMessage, AgentMessageRole
+
+DEFAULT_MAX_SOURCES = 5
+DEFAULT_MAX_CONTEXT_CHARS = 2_400
+
+
+@dataclass(frozen=True, slots=True)
+class ContextSnippet:
+    """A single knowledge snippet selected for prompt enrichment."""
+
+    path: str
+    title: str
+    snippet: str
+    score: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EnrichedPrompt:
+    """Result of combining a user query with retrieved Markdown context."""
+
+    query: str
+    prompt: str
+    sources: tuple[ContextSnippet, ...]
+
+
+def format_context_block(sources: tuple[ContextSnippet, ...]) -> str:
+    """Format selected snippets into a compact Markdown context block."""
+    if not sources:
+        return ""
+    lines = ["[Contexto do Vault]"]
+    for item in sources:
+        lines.append(f"- {item.path} ({item.title}): {item.snippet}")
+    return "\n".join(lines)
+
+
+class ContextOrchestrator:
+    """Retrieve relevant notes from KnowledgeStore and build AgentMessages."""
+
+    def __init__(
+        self,
+        store: KnowledgeStore,
+        *,
+        max_sources: int = DEFAULT_MAX_SOURCES,
+        max_context_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
+        auto_sync: bool = True,
+    ) -> None:
+        if max_sources <= 0:
+            raise ValueError("max_sources must be positive")
+        if max_context_chars <= 0:
+            raise ValueError("max_context_chars must be positive")
+        self._store = store
+        self._max_sources = max_sources
+        self._max_context_chars = max_context_chars
+        self._auto_sync = auto_sync
+
+    @property
+    def store(self) -> KnowledgeStore:
+        """Return the underlying KnowledgeStore."""
+        return self._store
+
+    def retrieve(self, query: str) -> tuple[ContextSnippet, ...]:
+        """Search the store and return bounded context snippets."""
+        needle = query.strip()
+        if not needle:
+            return ()
+
+        if self._auto_sync:
+            try:
+                self._store.sync_index()
+            except KnowledgeStoreError:
+                pass
+
+        raw_snippets: list[ContextSnippet] = []
+        try:
+            fts_hits = self._store.search_fts(needle, limit=self._max_sources)
+            for hit in fts_hits:
+                raw_snippets.append(
+                    ContextSnippet(
+                        path=hit.path,
+                        title=hit.title,
+                        snippet=hit.snippet.strip(),
+                        score=hit.score,
+                    )
+                )
+        except KnowledgeStoreError:
+            for hit in self._store.search_notes(needle, limit=self._max_sources):
+                raw_snippets.append(
+                    ContextSnippet(
+                        path=hit.path,
+                        title=hit.title,
+                        snippet=hit.snippet.strip(),
+                        score=None,
+                    )
+                )
+
+        selected: list[ContextSnippet] = []
+        used_chars = 0
+        for item in raw_snippets:
+            entry_len = len(item.path) + len(item.title) + len(item.snippet) + 8
+            if selected and used_chars + entry_len > self._max_context_chars:
+                break
+            selected.append(item)
+            used_chars += entry_len
+        return tuple(selected)
+
+    def build_context(self, query: str) -> EnrichedPrompt:
+        """Build an enriched prompt combining retrieved notes with the query."""
+        sources = self.retrieve(query)
+        block = format_context_block(sources)
+        if not block:
+            prompt = query
+        else:
+            prompt = f"{block}\n\n[Pergunta]\n{query}"
+        return EnrichedPrompt(query=query, prompt=prompt, sources=sources)
+
+    def build_message(
+        self,
+        query: str,
+        session_id: UUID,
+        *,
+        role: AgentMessageRole = AgentMessageRole.USER,
+    ) -> tuple[AgentMessage, tuple[ContextSnippet, ...]]:
+        """Create an AgentMessage carrying the enriched prompt and source metadata."""
+        enriched = self.build_context(query)
+        metadata: dict[str, object] = {
+            "knowledge_sources": [item.path for item in enriched.sources],
+        }
+        message = AgentMessage(
+            message_id=uuid4(),
+            session_id=session_id,
+            role=role,
+            content=enriched.prompt,
+            native_metadata=metadata,
+        )
+        return message, enriched.sources
+
+    async def send_with_context(
+        self,
+        adapter: AgentAdapter,
+        query: str,
+        session_id: UUID,
+    ) -> tuple[AgentMessage, tuple[ContextSnippet, ...]]:
+        """Build an enriched message and dispatch it through an AgentAdapter."""
+        message, sources = self.build_message(query, session_id)
+        response = await adapter.send_message(message)
+        return response, sources

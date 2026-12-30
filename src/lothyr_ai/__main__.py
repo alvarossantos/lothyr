@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from lothyr_ai.config import AppSettings, load_settings
 from lothyr_ai.context.knowledge_store import KnowledgeStoreError
 from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.orchestration.context_service import (
+    DEFAULT_MAX_CONTEXT_CHARS,
+    DEFAULT_MAX_SOURCES,
+)
+from lothyr_ai.ui.terminal import run_terminal_chat
 
 VERSION = "0.1.0"
 
@@ -72,6 +77,24 @@ def _add_notes_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     sync_cmd.add_argument("--subdir", default="", help="limit sync to a relative subdirectory")
 
 
+def _add_chat_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    chat = subparsers.add_parser("chat", help="start the interactive terminal interface")
+    chat.add_argument("--vault", default=None, help="override Markdown vault directory")
+    chat.add_argument("--index", default=None, help="override SQLite FTS5 index path")
+    chat.add_argument(
+        "--max-sources",
+        type=int,
+        default=DEFAULT_MAX_SOURCES,
+        help="maximum number of knowledge notes injected per prompt",
+    )
+    chat.add_argument(
+        "--max-chars",
+        type=int,
+        default=DEFAULT_MAX_CONTEXT_CHARS,
+        help="maximum character budget for injected context",
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lothyr", description="Lothyr AI command-line interface")
     parser.add_argument("--version", action="version", version=f"lothyr-ai {VERSION}")
@@ -79,6 +102,7 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("run", help="initialize the application")
     subparsers.add_parser("gui", help="start the desktop application")
     _add_notes_parser(subparsers)
+    _add_chat_parser(subparsers)
     return parser
 
 
@@ -138,6 +162,22 @@ def _run_notes(options: argparse.Namespace) -> int:
     return 1
 
 
+def _run_chat(options: argparse.Namespace) -> int:
+    try:
+        with open_knowledge_runtime(
+            vault_path=options.vault,
+            index_path=options.index,
+        ) as runtime:
+            return run_terminal_chat(
+                runtime,
+                max_sources=options.max_sources,
+                max_context_chars=options.max_chars,
+            )
+    except (KnowledgeStoreError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+
+
 def _run_gui() -> int:
     """Inicia a interface desktop. PySide6 e importado sob demanda."""
     try:
@@ -170,6 +210,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_gui()
     elif options.command == "notes":
         return _run_notes(options)
+    elif options.command == "chat":
+        return _run_chat(options)
     else:
         parser.print_help()
     return 0
