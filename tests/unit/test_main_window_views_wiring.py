@@ -4,6 +4,7 @@ Valida:
 - Troca de páginas pelo QStackedWidget
 - Preservação de estado ao voltar para uma view
 - Ausência de chamadas de rede no init (opt-in respeitado)
+- Isolamento do vault em tmp_path (sem estado persistido entre execuções)
 """
 
 from __future__ import annotations
@@ -17,15 +18,22 @@ from lothyr_ai.ui.desktop.main_window import LothyrMainWindow
 
 @pytest.fixture
 def app():
+    """Cria uma QApplication para testes de UI."""
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app
 
 
-def test_views_wired_in_stack(app) -> None:
-    """As 3 views estão no stack nos índices esperados."""
-    win = LothyrMainWindow()
+def _make_window(tmp_path: Path) -> LothyrMainWindow:
+    """Cria uma MainWindow com vault isolado em tmp_path."""
+    win = LothyrMainWindow(vault_dir=tmp_path / "vault")
     win.show()
+    return win
+
+
+def test_views_wired_in_stack(app, tmp_path: Path) -> None:
+    """As 3 views estão no stack nos índices esperados."""
+    win = _make_window(tmp_path)
 
     assert win._main_stack.count() == 6
     assert win._main_stack.widget(win._VIEW_KNOWLEDGE) is win._knowledge_view
@@ -33,10 +41,9 @@ def test_views_wired_in_stack(app) -> None:
     assert win._main_stack.widget(win._VIEW_GATEWAY) is win._gateway_status_view
 
 
-def test_navigate_to_views(app) -> None:
+def test_navigate_to_views(app, tmp_path: Path) -> None:
     """Troca de página muda o índice corrente do stack."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     win._show_knowledge_view()
     assert win._main_stack.currentIndex() == win._VIEW_KNOWLEDGE
@@ -51,18 +58,16 @@ def test_navigate_to_views(app) -> None:
     assert win._main_stack.currentIndex() == win._VIEW_KNOWLEDGE
 
 
-def test_no_network_on_init(app) -> None:
+def test_no_network_on_init(app, tmp_path: Path) -> None:
     """O cliente do gateway inicia desabilitado (sem rede no init)."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     assert win._gateway_client.is_enabled() is False
 
 
-def test_knowledge_view_state_preserved(app) -> None:
+def test_knowledge_view_state_preserved(app, tmp_path: Path) -> None:
     """O estado da KnowledgeView é preservado ao navegar para fora e voltar."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     # Escreve uma nota diretamente no store
     win._store.write_note("smoke.md", "# Smoke\nConteúdo de fumaça.")
@@ -87,29 +92,26 @@ def test_knowledge_view_state_preserved(app) -> None:
     assert "smoke.md" in note_paths
 
 
-def test_approvals_view_no_crash_when_disabled(app) -> None:
+def test_approvals_view_no_crash_when_disabled(app, tmp_path: Path) -> None:
     """ApprovalsView não derruba a janela quando o bridge não está disponível."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     win._show_approvals_view()
     assert win._main_stack.currentIndex() == win._VIEW_APPROVALS
 
 
-def test_gateway_view_disabled_by_default(app) -> None:
+def test_gateway_view_disabled_by_default(app, tmp_path: Path) -> None:
     """GatewayStatusView exibe 'Desabilitado' por padrão (sem rede)."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     win._show_gateway_view()
     assert win._gateway_status_view._status_text.text() == "Desabilitado"
     assert win._gateway_status_view._enable_hint.isVisible()
 
 
-def test_gateway_refresh_does_not_call_probe_when_disabled(app) -> None:
+def test_gateway_refresh_does_not_call_probe_when_disabled(app, tmp_path: Path) -> None:
     """Guard: refresh() com enabled=False não chama probe (zero rede)."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     # Cliente falso que conta chamadas a probe
     calls = {"n": 0}
@@ -142,8 +144,7 @@ def test_gateway_refresh_does_not_call_probe_when_disabled(app) -> None:
 
 def test_e2e_navigate_three_views_preserves_state(app, tmp_path: Path) -> None:
     """Navegação end-to-end entre as 3 views preserva estado de cada uma."""
-    win = LothyrMainWindow()
-    win.show()
+    win = _make_window(tmp_path)
 
     # KnowledgeView: escreve nota e verifica presença
     win._store.write_note("e2e.md", "# E2E\nConteúdo end-to-end.")
