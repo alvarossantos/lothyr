@@ -830,6 +830,171 @@ class TestCodexAdapterStreaming:
         assert "item/agentMessage/delta" not in registered
 
 
+class TestCodexAdapterStreamCancelAndErrors:
+    """Cancelamento e erro no meio do stream (PR A, item 2)."""
+
+    @pytest.mark.asyncio
+    async def test_stream_cancel_mid_stream_no_orphans(
+        self, adapter: CodexAdapter, transport: FakeTransport
+    ) -> None:
+        """Cancelar no meio do stream encerra o iterador sem tarefas órfãs."""
+        session = await _create_session_and_start_turn(adapter, transport)
+        baseline = set(asyncio.all_tasks())
+
+        stream_task = asyncio.create_task(
+            _collect_events(adapter.stream_events(session.session_id))
+        )
+        await asyncio.sleep(0.1)  # registra handlers e começa a consumir
+
+        # Injeta alguns deltas antes de cancelar
+        for delta in ("a", "b"):
+            transport.feed_line(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": "item/agentMessage/delta",
+                        "params": {
+                            "threadId": "thread_stream",
+                            "turnId": "turn_stream",
+                            "itemId": "item_1",
+                            "delta": delta,
+                        },
+                    }
+                )
+            )
+        await asyncio.sleep(0.1)
+
+        # Cancelamento ativo: o servidor confirma com turn/completed
+        cancel_task = asyncio.create_task(adapter.cancel(session.session_id))
+        written = await transport.wait_for_write()
+        message = json.loads(written.decode("utf-8"))
+        assert message["method"] == "turn/interrupt"
+        transport.feed_line(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "result": {"turn": {"id": "turn_stream", "status": "cancelled"}},
+                }
+            )
+        )
+        # turn/completed encerra o stream
+        transport.feed_line(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "turn/completed",
+                    "params": {"threadId": "thread_stream", "turnId": "turn_stream"},
+                }
+            )
+        )
+
+        events = await asyncio.wait_for(stream_task, 3.0)
+        await cancel_task
+        await asyncio.sleep(0.1)
+
+        # O stream entregou os deltas antes do cancelamento
+        deltas = [
+            e.native_payload.get("accumulated")
+            for e in events
+            if e.native_event_type == "item/agentMessage/delta"
+        ]
+        assert deltas == ["a", "ab"], deltas
+
+        # Não há tarefas órfãs
+        leaked = set(asyncio.all_tasks()) - baseline - {asyncio.current_task()}
+        assert not leaked, f"tarefas órfãs após cancelar stream: {leaked!r}"
+
+    @pytest.mark.asyncio
+    async def test_stream_connection_eof_terminates_cleanly(
+        self, adapter: CodexAdapter, transport: FakeTransport
+    ) -> None:
+        """EOF na conexão encerra o stream sem erro e sem tarefas órfãs."""
+        session = await _create_session_and_start_turn(adapter, transport)
+        baseline = set(asyncio.all_tasks())
+
+        stream_task = asyncio.create_task(
+            _collect_events(adapter.stream_events(session.session_id))
+        )
+        await asyncio.sleep(0.1)
+
+        # Fecha a conexão (simula o servidor caindo)
+        transport.feed_eof()
+
+        await asyncio.wait_for(stream_task, 3.0)
+        await asyncio.sleep(0.1)
+
+        # O stream terminou sem exceção (o cliente detectou o EOF)
+        leaked = set(asyncio.all_tasks()) - baseline - {asyncio.current_task()}
+        assert not leaked, f"tarefas órfãs após EOF: {leaked!r}"
+
+    @pytest.mark.asyncio
+    async def test_stream_invalid_notification_does_not_break(
+        self, adapter: CodexAdapter, transport: FakeTransport
+    ) -> None:
+        """Notificação com estrutura inválida não quebra o stream."""
+        session = await _create_session_and_start_turn(adapter, transport)
+        baseline = set(asyncio.all_tasks())
+
+        stream = adapter.stream_events(session.session_id)
+        stream_task = asyncio.create_task(anext(stream))
+        await asyncio.sleep(0.1)
+
+        # Notificação com parâmetros nulos (não deve quebrar o handler)
+        transport.feed_line(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "item/agentMessage/delta",
+                    "params": None,
+                }
+            )
+        )
+        # Notificação de método desconhecido (deve ser ignorada silenciosamente)
+        transport.feed_line(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "unknown/method",
+                    "params": {},
+                }
+            )
+        )
+        # Delta válido depois da notificação inválida (stream continua)
+        transport.feed_line(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "item/agentMessage/delta",
+                    "params": {
+                        "threadId": "thread_stream",
+                        "turnId": "turn_stream",
+                        "itemId": "item_1",
+                        "delta": "ok",
+                    },
+                }
+            )
+        )
+
+        # Lê o primeiro evento (o delta válido "ok")
+        event = await asyncio.wait_for(stream_task, 3.0)
+        assert event.native_event_type == "item/agentMessage/delta"
+        assert event.native_payload.get("accumulated") == "ok"
+
+        # Cancela o stream externamente
+        stream_task = asyncio.create_task(anext(stream))
+        stream_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await stream_task
+        await stream.aclose()
+        await asyncio.sleep(0.1)
+
+        # Não há tarefas órfãs
+        leaked = set(asyncio.all_tasks()) - baseline - {asyncio.current_task()}
+        assert not leaked, f"tarefas órfãs após notificação inválida: {leaked!r}"
+
+
+
 async def _collect_events(
     source: AsyncIterator[AgentEvent],
 ) -> list[AgentEvent]:
