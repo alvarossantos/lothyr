@@ -85,3 +85,34 @@ def test_invalid_limits_raise(tmp_path: Path) -> None:
         ContextOrchestrator(store, max_sources=0)
     with pytest.raises(ValueError):
         ContextOrchestrator(store, max_context_chars=0)
+
+
+def test_build_context_empty_vault_no_error(tmp_path: Path) -> None:
+    """Vault vazio não deve gerar erro na inicialização nem na montagem."""
+    store = KnowledgeStore(tmp_path / "vault")
+    orch = ContextOrchestrator(store)
+    enriched = orch.build_context("qualquer coisa")
+    assert enriched.query == "qualquer coisa"
+    assert enriched.prompt == "qualquer coisa"
+    assert enriched.sources == ()
+
+
+def test_build_context_nonexistent_vault(tmp_path: Path) -> None:
+    """Caminho de vault que ainda não existe não deve falhar."""
+    nonexistent = tmp_path / "nao_existe" / "vault"
+    store = KnowledgeStore(nonexistent)
+    orch = ContextOrchestrator(store)
+    enriched = orch.build_context("qualquer coisa")
+    assert enriched.sources == ()
+    assert enriched.prompt == "qualquer coisa"
+
+
+def test_build_context_outside_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Execução fora do diretório do repositório não deve quebrar o contexto."""
+    monkeypatch.chdir(tmp_path)
+    store = KnowledgeStore(tmp_path / "vault")
+    store.write_note("note.md", "# Nota\nContexto local.\n")
+    orch = ContextOrchestrator(store)
+    enriched = orch.build_context("local")
+    assert "local" in enriched.prompt.lower() or "Nota" in enriched.prompt
+    assert enriched.sources

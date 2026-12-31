@@ -257,3 +257,96 @@ def test_terminal_cancels_turn_on_cancelled_error(tmp_path: Path) -> None:
     asyncio.run(_run())
     assert "cancel" in events
     assert "[turno cancelado]" in outputs
+
+
+class _FailingConnectAdapter(_FakeAdapter):
+    """Adapter que falha no connect."""
+
+    async def connect(self) -> None:
+        self._events.append("connect")
+        raise RuntimeError("handshake refused")
+
+
+class _FailingDisconnectAdapter(_FakeAdapter):
+    """Adapter que falha no disconnect."""
+
+    async def disconnect(self) -> None:
+        self._events.append("disconnect")
+        raise OSError("transport closed")
+
+
+class _FailingDiscoverAdapter(_FakeAdapter):
+    """Adapter que falha no discover_capabilities."""
+
+    async def discover_capabilities(self) -> None:
+        self._events.append("discover_capabilities")
+        raise RuntimeError("capabilities unavailable")
+
+
+def test_open_agent_session_connect_failure_cleans_up() -> None:
+    """Falha no connect deve propagar o erro e ainda parar o manager."""
+    manager = _FakeManager()
+
+    async def _run() -> None:
+        with pytest.raises(RuntimeError, match="handshake refused"):
+            async with open_agent_session(
+                AgentId.CODEX,
+                manager=manager,
+                adapter_factory=lambda agent_id, transport: _FailingConnectAdapter(
+                    manager.events, uuid4()
+                ),
+            ):
+                pass  # pragma: no cover - nunca alcançado
+
+    asyncio.run(_run())
+    assert manager.events == ["start:codex", "connect", "disconnect", "stop:codex"]
+
+
+def test_open_agent_session_discover_failure_cleans_up() -> None:
+    """Falha no discover_capabilities deve desconectar o adapter e parar o manager."""
+    manager = _FakeManager()
+
+    async def _run() -> None:
+        with pytest.raises(RuntimeError, match="capabilities unavailable"):
+            async with open_agent_session(
+                AgentId.CODEX,
+                manager=manager,
+                adapter_factory=lambda agent_id, transport: _FailingDiscoverAdapter(
+                    manager.events, uuid4()
+                ),
+            ):
+                pass  # pragma: no cover - nunca alcançado
+
+    asyncio.run(_run())
+    assert manager.events == [
+        "start:codex",
+        "connect",
+        "discover_capabilities",
+        "disconnect",
+        "stop:codex",
+    ]
+
+
+def test_open_agent_session_disconnect_failure_is_swallowed() -> None:
+    """Erro no disconnect não deve impedir o stop do manager."""
+    manager = _FakeManager()
+
+    async def _run() -> None:
+        async with open_agent_session(
+            AgentId.CODEX,
+            manager=manager,
+            adapter_factory=lambda agent_id, transport: _FailingDisconnectAdapter(
+                manager.events, uuid4()
+            ),
+        ) as connected:
+            assert connected.agent_id is AgentId.CODEX
+
+    asyncio.run(_run())
+    assert manager.events == [
+        "start:codex",
+        "connect",
+        "discover_capabilities",
+        "create_session",
+        "disconnect",
+        "stop:codex",
+    ]
