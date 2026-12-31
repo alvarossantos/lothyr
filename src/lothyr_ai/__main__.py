@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from lothyr_ai.config import AppSettings, load_settings
 from lothyr_ai.context.knowledge_store import KnowledgeStoreError
-from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.context.runtime import open_knowledge_runtime, search_with_optional_quiet
 from lothyr_ai.core.agent import AgentId
 from lothyr_ai.core.errors import AgentError
 from lothyr_ai.orchestration.agent_session import open_agent_session
@@ -76,6 +76,18 @@ def _add_notes_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPa
     search_cmd = notes_sub.add_parser("search", help="search Markdown notes")
     search_cmd.add_argument("query", help="search query")
     search_cmd.add_argument("--limit", type=int, default=20, help="maximum number of hits")
+    search_cmd.add_argument(
+        "--via-quiet",
+        action="store_true",
+        default=False,
+        help="executar busca via QuietBridge (opt-in; fallback para índice local)",
+    )
+    search_cmd.add_argument(
+        "--strict-quiet",
+        action="store_true",
+        default=False,
+        help="com --via-quiet, propaga erro se o quiet não estiver disponível",
+    )
 
     sync_cmd = notes_sub.add_parser("sync", help="incrementally sync the FTS5 index")
     sync_cmd.add_argument("--subdir", default="", help="limit sync to a relative subdirectory")
@@ -164,6 +176,21 @@ def _run_notes(options: argparse.Namespace) -> int:
 
             if cmd == "search":
                 runtime.store.sync_index()
+                if options.via_quiet:
+                    result = search_with_optional_quiet(
+                        query=options.query,
+                        local_search=lambda q: [
+                            hit.path for hit in runtime.store.search_fts(q, limit=options.limit)
+                        ],
+                        bridge=runtime.quiet,
+                        prefer_quiet=True,
+                        strict_quiet=options.strict_quiet,
+                    )
+                    for item in result.items:
+                        print(item)
+                    if result.warning:
+                        print(f"[aviso: {result.warning}]", file=sys.stderr)
+                    return 0
                 hits = runtime.store.search_fts(options.query, limit=options.limit)
                 for hit in hits:
                     print(f"{hit.path}\t{hit.title}\t{hit.snippet}")

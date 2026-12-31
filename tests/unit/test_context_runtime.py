@@ -8,10 +8,17 @@ import pytest
 
 from lothyr_ai.__main__ import main
 from lothyr_ai.config import XDGDirs
+from lothyr_ai.context.quiet_bridge import (
+    QuietBridge,
+    QuietCommandError,
+    QuietCommandResult,
+    QuietUnavailableError,
+)
 from lothyr_ai.context.runtime import (
     default_index_path,
     default_vault_path,
     open_knowledge_runtime,
+    search_with_optional_quiet,
 )
 
 
@@ -137,3 +144,115 @@ def test_cli_notes_incremental_sync_after_external_edit(
     assert "added=0" in out
     assert "updated=0" in out
     assert "removed=0" in out
+
+
+def test_search_with_optional_quiet_prefer_false_never_calls_bridge() -> None:
+    """prefer_quiet=False nunca invoca bridge.run."""
+    calls: list[str] = []
+
+    def fake_run(subcommand: str, args: tuple[str, ...], **kwargs: object) -> None:
+        calls.append(subcommand)
+        raise AssertionError("bridge.run não deve ser chamado com prefer_quiet=False")
+
+    bridge = QuietBridge(runner=fake_run)  # type: ignore[arg-type]
+
+    result = search_with_optional_quiet(
+        query="teste",
+        local_search=lambda q: ["local_result"],
+        bridge=bridge,
+        prefer_quiet=False,
+    )
+    assert result.source == "local"
+    assert result.fallback_used is False
+    assert result.items == ["local_result"]
+    assert calls == []
+
+
+def test_search_with_optional_quiet_unavailable_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """QuietUnavailableError com strict_quiet=False cai para local com fallback_used=True."""
+    bridge = QuietBridge()  # sem executável disponível
+
+    def local_search(q: str) -> list[str]:
+        return [f"local:{q}"]
+
+    result = search_with_optional_quiet(
+        query="teste",
+        local_search=local_search,
+        bridge=bridge,
+        prefer_quiet=True,
+        strict_quiet=False,
+    )
+    assert result.source == "local"
+    assert result.fallback_used is True
+    assert result.items == ["local:teste"]
+    assert result.warning is not None
+    assert "quiet" in result.warning.lower()
+
+
+def test_search_with_optional_quiet_strict_propagates() -> None:
+    """QuietUnavailableError com strict_quiet=True propaga o erro."""
+    bridge = QuietBridge()  # sem executável disponível
+
+    def local_search(q: str) -> list[str]:
+        return [f"local:{q}"]
+
+    with pytest.raises(QuietUnavailableError):
+        search_with_optional_quiet(
+            query="teste",
+            local_search=local_search,
+            bridge=bridge,
+            prefer_quiet=True,
+            strict_quiet=True,
+        )
+
+
+def test_search_with_optional_quiet_command_error_strict_propagates() -> None:
+    """QuietCommandError com strict_quiet=True propaga o erro."""
+
+    class ExplodingBridge(QuietBridge):
+        def run(self, subcommand: str, args: tuple[str, ...] = (), **kwargs: object) -> QuietCommandResult:  # type: ignore[override]
+            raise QuietCommandError("falha no quiet")
+
+    bridge = ExplodingBridge()
+
+    def local_search(q: str) -> list[str]:
+        return [f"local:{q}"]
+
+    with pytest.raises(QuietCommandError, match="falha no quiet"):
+        search_with_optional_quiet(
+            query="teste",
+            local_search=local_search,
+            bridge=bridge,
+            prefer_quiet=True,
+            strict_quiet=True,
+        )
+
+
+def test_search_with_optional_quiet_sanitizes_output() -> None:
+    """Saída do quiet passa por sanitize_output (tokens são redigidos)."""
+
+    class QuietBridgeWithSecret(QuietBridge):
+        def run(self, subcommand: str, args: tuple[str, ...] = (), **kwargs: object) -> QuietCommandResult:  # type: ignore[override]
+            return QuietCommandResult(
+                subcommand=subcommand,
+                returncode=0,
+                stdout="resultado com sk-1234567890abcdef secreto",
+                stderr="",
+            )
+
+    bridge = QuietBridgeWithSecret()
+
+    def local_search(q: str) -> list[str]:
+        return []
+
+    result = search_with_optional_quiet(
+        query="teste",
+        local_search=local_search,
+        bridge=bridge,
+        prefer_quiet=True,
+        strict_quiet=False,
+    )
+    assert result.source == "quiet"
+    assert result.fallback_used is False
+    assert "sk-1234567890abcdef" not in result.items[0]
+    assert "[REDACTED]" in result.items[0]
