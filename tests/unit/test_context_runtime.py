@@ -77,3 +77,63 @@ def test_cli_notes_handles_store_errors(
     rc = main(["notes", "--vault", str(vault), "--index", str(index), "read", "../escape.md"])
     assert rc == 1
     assert "Erro:" in capsys.readouterr().err
+
+
+def test_xdg_env_vars_are_respected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache_dir = tmp_path / "cache"
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache_dir))
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_dir))
+
+    assert default_index_path() == cache_dir / "lothyr" / "index.db"
+    assert default_vault_path() == data_dir / "lothyr" / "vault"
+
+
+def test_xdg_empty_env_falls_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", "")
+    monkeypatch.setenv("XDG_DATA_HOME", "")
+    assert str(default_index_path()).startswith(
+        str(Path.home() / ".cache")
+    )
+    assert str(default_vault_path()).startswith(
+        str(Path.home() / ".local/share")
+    )
+
+
+def test_cli_notes_incremental_sync_after_external_edit(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    vault = tmp_path / "vault"
+    index = tmp_path / "cache" / "index.db"
+    base = ["notes", "--vault", str(vault), "--index", str(index)]
+
+    # Escreve nota diretamente no disco (fora do CLI).
+    note = vault / "external.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("# Externo\nconteúdo inicial.\n", encoding="utf-8")
+
+    # Primeiro sync: added=1.
+    assert main([*base, "sync"]) == 0
+    out = capsys.readouterr().out
+    assert "added=1" in out
+    assert "unchanged=0" in out
+
+    # Edita o arquivo externamente (fora do CLI).
+    note.write_text("# Externo\nconteúdo atualizado.\n", encoding="utf-8")
+
+    # Segundo sync: updated=1.
+    assert main([*base, "sync"]) == 0
+    out = capsys.readouterr().out
+    assert "updated=1" in out
+    assert "unchanged=0" in out
+
+    # Terceiro sync: tudo unchanged.
+    assert main([*base, "sync"]) == 0
+    out = capsys.readouterr().out
+    assert "unchanged=1" in out
+    assert "added=0" in out
+    assert "updated=0" in out
+    assert "removed=0" in out
