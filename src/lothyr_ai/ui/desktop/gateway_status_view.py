@@ -1,0 +1,180 @@
+"""Página de status do Hermes App Server Gateway para o desktop LOTHYR.
+
+Exibe status do gateway Hermes com estados:
+- vazio: nenhuma consulta realizada
+- carregando: enquanto consulta o gateway
+- erro: falha na consulta (mensagem sanitizada)
+- online: gateway responde com status ok
+- offline: gateway não responde ou não está disponível
+
+Integra-se ao HermesGatewayClient (opcional, fora do AgentManager ACP).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from lothyr_ai.agents.hermes_gateway import (
+    HermesGatewayClient,
+    HermesGatewayConfig,
+)
+from lothyr_ai.ui.desktop.animations import fade_in_widget
+from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
+
+
+class GatewayStatusView(QWidget):
+    """Painel de status do Hermes App Server Gateway."""
+
+    def __init__(
+        self,
+        client: HermesGatewayClient | None = None,
+        *,
+        palette: Any | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._client = client or HermesGatewayClient(
+            HermesGatewayConfig(base_url="http://localhost:8765", enabled=False)
+        )
+        self._palette = palette or resolve_desktop_palette()
+
+        self._build_ui()
+        self._refresh()
+
+    # ------------------------------------------------------------------
+    # UI construction
+    # ------------------------------------------------------------------
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+
+        # Header
+        header = QFrame()
+        header.setObjectName("card")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(12, 12, 12, 12)
+
+        self._title_lbl = QLabel("Hermes App Server Gateway")
+        self._title_lbl.setObjectName("pageTitle")
+        header_layout.addWidget(self._title_lbl)
+
+        self._refresh_btn = QPushButton("↻")
+        self._refresh_btn.setObjectName("iconToggleBtn")
+        self._refresh_btn.setToolTip("Atualizar status do gateway")
+        self._refresh_btn.clicked.connect(self._refresh)
+        header_layout.addStretch(1)
+        header_layout.addWidget(self._refresh_btn)
+
+        layout.addWidget(header)
+
+        # Status card
+        self._status_card = QFrame()
+        self._status_card.setObjectName("card")
+        status_layout = QHBoxLayout(self._status_card)
+        status_layout.setContentsMargins(12, 12, 12, 12)
+
+        self._status_indicator = QLabel("●")
+        self._status_indicator.setObjectName("statusDot")
+        self._status_indicator.setObjectName("statusDot")
+        status_layout.addWidget(self._status_indicator)
+
+        self._status_text = QLabel("Desconhecido")
+        self._status_text.setObjectName("pageTitle")
+        status_layout.addWidget(self._status_text)
+
+        status_layout.addStretch(1)
+
+        self._detail_lbl = QLabel()
+        self._detail_lbl.setObjectName("muted")
+        status_layout.addWidget(self._detail_lbl)
+
+        layout.addWidget(self._status_card)
+
+        # Mensagem de habilitação
+        self._enable_hint = QLabel(
+            "O Hermes Gateway não está habilitado. "
+            "Configure HermesGatewayConfig(enabled=True) para consultar."
+        )
+        self._enable_hint.setObjectName("muted")
+        self._enable_hint.setWordWrap(True)
+        layout.addWidget(self._enable_hint)
+
+        layout.addStretch(1)
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def refresh(self) -> None:
+        """Consulta o status do gateway Hermes."""
+        self._refresh()
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _refresh(self) -> None:
+        """Consulta o gateway e atualiza o status."""
+        self._status_indicator.setProperty("idle", "true")
+        self._status_indicator.setProperty("thinking", "false")
+        self._status_indicator.setProperty("error", "false")
+        self._status_indicator.style().unpolish(self._status_indicator)
+        self._status_indicator.style().polish(self._status_indicator)
+
+        if not self._client.is_enabled():
+            self._status_text.setText("Desabilitado")
+            self._detail_lbl.setText("Habilite HermesGatewayConfig(enabled=True) para consultar.")
+            self._enable_hint.show()
+            return
+
+        self._enable_hint.hide()
+        self._status_text.setText("Consultando...")
+        self._status_indicator.setProperty("thinking", "true")
+        self._status_indicator.setProperty("idle", "false")
+        self._status_indicator.style().unpolish(self._status_indicator)
+        self._status_indicator.style().polish(self._status_indicator)
+
+        try:
+            status = self._client.probe()
+        except Exception:  # noqa: BLE001 - sanitizar qualquer falha inesperada
+            self._set_error("Erro inesperado ao consultar gateway.")
+            return
+
+        if status.available:
+            self._status_text.setText("Online")
+            self._status_indicator.setProperty("idle", "true")
+            self._status_indicator.setProperty("thinking", "false")
+            self._status_indicator.style().unpolish(self._status_indicator)
+            self._status_indicator.style().polish(self._status_indicator)
+            self._detail_lbl.setText(status.detail or "ok")
+        else:
+            self._set_error(status.detail or "indisponível")
+
+    def _set_error(self, detail: str) -> None:
+        """Exibe erro de gateway."""
+        self._status_text.setText("Offline")
+        self._status_indicator.setProperty("error", "true")
+        self._status_indicator.setProperty("idle", "false")
+        self._status_indicator.setProperty("thinking", "false")
+        self._status_indicator.style().unpolish(self._status_indicator)
+        self._status_indicator.style().polish(self._status_indicator)
+        self._detail_lbl.setText(detail or "gateway indisponível")
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    def showEvent(self, event: Any) -> None:  # type: ignore[override]
+        super().showEvent(event)
+        fade_in_widget(self, duration=200, parent=self)
