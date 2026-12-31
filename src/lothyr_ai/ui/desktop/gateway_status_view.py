@@ -1,9 +1,10 @@
 """Página de status do Hermes App Server Gateway para o desktop LOTHYR.
 
 Exibe status do gateway Hermes com estados:
+- desabilitado: enabled=False (opt-in), sem rede no init
 - vazio: nenhuma consulta realizada
 - carregando: enquanto consulta o gateway
-- erro: falha na consulta (mensagem sanitizada)
+- erro: falha na consulta (timeout, 5xx, conexão recusada, resposta inesperada)
 - online: gateway responde com status ok
 - offline: gateway não responde ou não está disponível
 
@@ -46,6 +47,7 @@ class GatewayStatusView(QWidget):
             HermesGatewayConfig(base_url="http://localhost:8765", enabled=False)
         )
         self._palette = palette or resolve_desktop_palette()
+        self._retry_count = 0
 
         self._build_ui()
         self._refresh()
@@ -86,7 +88,6 @@ class GatewayStatusView(QWidget):
 
         self._status_indicator = QLabel("●")
         self._status_indicator.setObjectName("statusDot")
-        self._status_indicator.setObjectName("statusDot")
         status_layout.addWidget(self._status_indicator)
 
         self._status_text = QLabel("Desconhecido")
@@ -110,6 +111,13 @@ class GatewayStatusView(QWidget):
         self._enable_hint.setWordWrap(True)
         layout.addWidget(self._enable_hint)
 
+        # Contador de tentativas (apenas visível quando há erro)
+        self._retry_lbl = QLabel()
+        self._retry_lbl.setObjectName("muted")
+        self._retry_lbl.setWordWrap(True)
+        self._retry_lbl.hide()
+        layout.addWidget(self._retry_lbl)
+
         layout.addStretch(1)
 
     # ------------------------------------------------------------------
@@ -117,8 +125,17 @@ class GatewayStatusView(QWidget):
     # ------------------------------------------------------------------
 
     def refresh(self) -> None:
-        """Consulta o status do gateway Hermes."""
+        """Consulta o status do gateway Hermes.
+
+        Respeita is_enabled(): quando desabilitado, não dispara rede.
+        Quando habilitado e indisponível, incrementa o contador de retry
+        para permitir nova tentativa manual via botão ↻.
+        """
         self._refresh()
+
+    def retry_count(self) -> int:
+        """Retorna o número de tentativas de retry acumuladas."""
+        return self._retry_count
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -133,8 +150,12 @@ class GatewayStatusView(QWidget):
         self._status_indicator.style().polish(self._status_indicator)
 
         if not self._client.is_enabled():
+            self._retry_count = 0
+            self._retry_lbl.hide()
             self._status_text.setText("Desabilitado")
-            self._detail_lbl.setText("Habilite HermesGatewayConfig(enabled=True) para consultar.")
+            self._detail_lbl.setText(
+                "Habilite HermesGatewayConfig(enabled=True) para consultar."
+            )
             self._enable_hint.show()
             return
 
@@ -148,10 +169,14 @@ class GatewayStatusView(QWidget):
         try:
             status = self._client.probe()
         except Exception:  # noqa: BLE001 - sanitizar qualquer falha inesperada
+            self._retry_count += 1
+            self._show_retry()
             self._set_error("Erro inesperado ao consultar gateway.")
             return
 
         if status.available:
+            self._retry_count = 0
+            self._retry_lbl.hide()
             self._status_text.setText("Online")
             self._status_indicator.setProperty("idle", "true")
             self._status_indicator.setProperty("thinking", "false")
@@ -159,7 +184,16 @@ class GatewayStatusView(QWidget):
             self._status_indicator.style().polish(self._status_indicator)
             self._detail_lbl.setText(status.detail or "ok")
         else:
+            self._retry_count += 1
+            self._show_retry()
             self._set_error(status.detail or "indisponível")
+
+    def _show_retry(self) -> None:
+        """Exibe o contador de tentativas de retry."""
+        self._retry_lbl.setText(
+            f"Tentativa {self._retry_count} — clique em ↻ para tentar novamente."
+        )
+        self._retry_lbl.show()
 
     def _set_error(self, detail: str) -> None:
         """Exibe erro de gateway."""
