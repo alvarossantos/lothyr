@@ -3,19 +3,21 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nexus-ai"
+name = "lothyr-ai"
 version = "0.1.0"
 description = "Desktop orchestration application for AI agents and model providers"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "textual>=8.2.8",
+]
 
 [project.optional-dependencies]
 desktop = ["PySide6>=6.7"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 
 [project.scripts]
-nexus-ai = "nexus_ai.__main__:main"
+lothyr = "lothyr_ai.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -23,6 +25,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100

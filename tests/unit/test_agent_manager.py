@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from nexus_ai.agents.manager import AgentAlreadyRunningError, AgentManager
-from nexus_ai.core.agent import AgentDefinition, AgentId, AgentState
+from lothyr_ai.agents.manager import AgentAlreadyRunningError, AgentManager
+from lothyr_ai.core.agent import AgentDefinition, AgentId, AgentState
 
 
 def test_discover_python_executable():
