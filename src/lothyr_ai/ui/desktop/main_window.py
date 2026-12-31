@@ -769,8 +769,9 @@ class LothyrMainWindow(QMainWindow):
     _VIEW_APPROVALS = 4
     _VIEW_GATEWAY = 5
 
-    def __init__(self, *, theme_name: str | None = None) -> None:
+    def __init__(self, *, theme_name: str | None = None, vault_dir: Path | None = None) -> None:
         super().__init__()
+        self._vault_dir = vault_dir
         self._palette = resolve_desktop_palette(theme_name)
         self._agents: list[AgentProfile] = load_agents()
         self._default_model = _load_ui_pref("default_agent", "codex", self._MODELS)
@@ -846,7 +847,7 @@ class LothyrMainWindow(QMainWindow):
 
         # Novas páginas de governança e conhecimento (sem rede automática no init)
         self._store = KnowledgeStore(
-            _config_dir() / "vault",
+            self._vault_dir or (_config_dir() / "vault"),
         )
         self._knowledge_view = KnowledgeView(self._store, palette=self._palette)
         self._main_stack.addWidget(self._knowledge_view)
