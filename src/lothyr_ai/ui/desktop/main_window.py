@@ -38,10 +38,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lothyr_ai.context.knowledge_store import KnowledgeStoreError
+from lothyr_ai.agents.hermes_gateway import (
+    HermesGatewayClient,
+    HermesGatewayConfig,
+)
+from lothyr_ai.context.knowledge_store import KnowledgeStore, KnowledgeStoreError
+from lothyr_ai.context.quiet_bridge import QuietBridge
 from lothyr_ai.context.runtime import open_knowledge_runtime
 from lothyr_ai.ui.desktop.agents import AgentProfile, load_agents
 from lothyr_ai.ui.desktop.animations import ThinkingPulse, fade_in_widget
+from lothyr_ai.ui.desktop.approvals_view import ApprovalsView
+from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
+from lothyr_ai.ui.desktop.knowledge_view import KnowledgeView
 from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
 from lothyr_ai.ui.desktop.worker import TurnWorker
 from lothyr_ai.ui.tui import save_theme
@@ -757,6 +765,9 @@ class LothyrMainWindow(QMainWindow):
     _VIEW_WORKSPACE = 0
     _VIEW_HISTORY = 1
     _VIEW_AUTOMATIONS = 2
+    _VIEW_KNOWLEDGE = 3
+    _VIEW_APPROVALS = 4
+    _VIEW_GATEWAY = 5
 
     def __init__(self, *, theme_name: str | None = None) -> None:
         super().__init__()
@@ -832,6 +843,27 @@ class LothyrMainWindow(QMainWindow):
         self._main_stack.addWidget(self._build_workspace_view())
         self._main_stack.addWidget(self._build_history_page())
         self._main_stack.addWidget(self._build_automations_page())
+
+        # Novas páginas de governança e conhecimento (sem rede automática no init)
+        self._store = KnowledgeStore(
+            _config_dir() / "vault",
+        )
+        self._knowledge_view = KnowledgeView(self._store, palette=self._palette)
+        self._main_stack.addWidget(self._knowledge_view)
+
+        self._quiet_bridge = QuietBridge()
+        self._approvals_view = ApprovalsView(
+            self._quiet_bridge, palette=self._palette
+        )
+        self._main_stack.addWidget(self._approvals_view)
+
+        self._gateway_client = HermesGatewayClient(
+            HermesGatewayConfig(base_url="http://localhost:8765", enabled=False)
+        )
+        self._gateway_status_view = GatewayStatusView(
+            self._gateway_client, palette=self._palette
+        )
+        self._main_stack.addWidget(self._gateway_status_view)
         outer.addWidget(self._main_stack, stretch=1)
 
         QShortcut(QKeySequence("Escape"), self, activated=self._cancel_turn)
@@ -869,6 +901,21 @@ class LothyrMainWindow(QMainWindow):
         self._auto_nav_btn.setToolTip("Automações")
         self._auto_nav_btn.clicked.connect(self._show_automations_page)
         layout.addWidget(self._auto_nav_btn)
+
+        self._knowledge_nav_btn = QPushButton("◈", objectName="chromeIconBtn")
+        self._knowledge_nav_btn.setToolTip("Base de Conhecimento (Vault)")
+        self._knowledge_nav_btn.clicked.connect(self._show_knowledge_view)
+        layout.addWidget(self._knowledge_nav_btn)
+
+        self._approvals_nav_btn = QPushButton("☐", objectName="chromeIconBtn")
+        self._approvals_nav_btn.setToolTip("Aprovações Pendentes")
+        self._approvals_nav_btn.clicked.connect(self._show_approvals_view)
+        layout.addWidget(self._approvals_nav_btn)
+
+        self._gateway_nav_btn = QPushButton("⟡", objectName="chromeIconBtn")
+        self._gateway_nav_btn.setToolTip("Status Hermes Gateway")
+        self._gateway_nav_btn.clicked.connect(self._show_gateway_view)
+        layout.addWidget(self._gateway_nav_btn)
 
         self._tabs_host = QWidget()
         self._tabs_layout = QHBoxLayout(self._tabs_host)
@@ -1356,6 +1403,9 @@ class LothyrMainWindow(QMainWindow):
         for btn, active in (
             (self._history_nav_btn, view_idx == self._VIEW_HISTORY),
             (self._auto_nav_btn, view_idx == self._VIEW_AUTOMATIONS),
+            (self._knowledge_nav_btn, view_idx == self._VIEW_KNOWLEDGE),
+            (self._approvals_nav_btn, view_idx == self._VIEW_APPROVALS),
+            (self._gateway_nav_btn, view_idx == self._VIEW_GATEWAY),
         ):
             btn.setProperty("active", active)
             btn.style().unpolish(btn)
@@ -1372,6 +1422,18 @@ class LothyrMainWindow(QMainWindow):
     def _show_automations_page(self) -> None:
         self._refresh_automations_view()
         self._set_nav_active(self._VIEW_AUTOMATIONS)
+
+    def _show_knowledge_view(self) -> None:
+        self._knowledge_view.refresh()
+        self._set_nav_active(self._VIEW_KNOWLEDGE)
+
+    def _show_approvals_view(self) -> None:
+        self._approvals_view.refresh()
+        self._set_nav_active(self._VIEW_APPROVALS)
+
+    def _show_gateway_view(self) -> None:
+        self._gateway_status_view.refresh()
+        self._set_nav_active(self._VIEW_GATEWAY)
 
     def _refresh_history_projects(self) -> None:
         self._history_projects_list.clear()
