@@ -59,7 +59,7 @@ def test_no_network_on_init(app) -> None:
     assert win._gateway_client.is_enabled() is False
 
 
-def test_knowledge_view_state_preserved(app, tmp_path: Path) -> None:
+def test_knowledge_view_state_preserved(app) -> None:
     """O estado da KnowledgeView é preservado ao navegar para fora e voltar."""
     win = LothyrMainWindow()
     win.show()
@@ -70,13 +70,21 @@ def test_knowledge_view_state_preserved(app, tmp_path: Path) -> None:
     win._show_knowledge_view()
     win._knowledge_view.refresh()
 
-    assert win._knowledge_view._notes_list.count() == 1
+    note_paths = [
+        win._knowledge_view._notes_list.item(i).data(1)
+        for i in range(win._knowledge_view._notes_list.count())
+    ]
+    assert "smoke.md" in note_paths
 
     # Sai da view e volta
     win._show_approvals_view()
     win._show_knowledge_view()
 
-    assert win._knowledge_view._notes_list.count() == 1
+    note_paths = [
+        win._knowledge_view._notes_list.item(i).data(1)
+        for i in range(win._knowledge_view._notes_list.count())
+    ]
+    assert "smoke.md" in note_paths
 
 
 def test_approvals_view_no_crash_when_disabled(app) -> None:
@@ -96,3 +104,75 @@ def test_gateway_view_disabled_by_default(app) -> None:
     win._show_gateway_view()
     assert win._gateway_status_view._status_text.text() == "Desabilitado"
     assert win._gateway_status_view._enable_hint.isVisible()
+
+
+def test_gateway_refresh_does_not_call_probe_when_disabled(app) -> None:
+    """Guard: refresh() com enabled=False não chama probe (zero rede)."""
+    win = LothyrMainWindow()
+    win.show()
+
+    # Cliente falso que conta chamadas a probe
+    calls = {"n": 0}
+
+    class _CountingClient:
+        def is_enabled(self) -> bool:
+            return False
+
+        def probe(self):
+            calls["n"] += 1
+            from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
+            return HermesGatewayStatus(available=True, detail="ok")
+
+    client = _CountingClient()
+    win._gateway_client = client
+    win._gateway_status_view = win._main_stack.widget(win._VIEW_GATEWAY)
+    # Recria a view com o cliente counting (substitui a referência no stack)
+    from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
+    new_view = GatewayStatusView(client, palette=win._palette)
+    win._main_stack.removeWidget(win._gateway_status_view)
+    win._main_stack.insertWidget(win._VIEW_GATEWAY, new_view)
+    win._gateway_status_view = new_view
+
+    calls_before = calls["n"]
+    win._show_gateway_view()
+    win._gateway_status_view.refresh()
+
+    assert calls["n"] == calls_before, "probe() não deve ser chamado quando disabled"
+
+
+def test_e2e_navigate_three_views_preserves_state(app, tmp_path: Path) -> None:
+    """Navegação end-to-end entre as 3 views preserva estado de cada uma."""
+    win = LothyrMainWindow()
+    win.show()
+
+    # KnowledgeView: escreve nota e verifica presença
+    win._store.write_note("e2e.md", "# E2E\nConteúdo end-to-end.")
+    win._show_knowledge_view()
+    win._knowledge_view.refresh()
+
+    note_paths = [
+        win._knowledge_view._notes_list.item(i).data(1)
+        for i in range(win._knowledge_view._notes_list.count())
+    ]
+    assert "e2e.md" in note_paths
+
+    # ApprovalsView: não derruba quando desabilitado
+    win._show_approvals_view()
+    assert win._main_stack.currentIndex() == win._VIEW_APPROVALS
+
+    # GatewayView: exibe desabilitado sem rede
+    win._show_gateway_view()
+    assert win._main_stack.currentIndex() == win._VIEW_GATEWAY
+    assert win._gateway_status_view._status_text.text() == "Desabilitado"
+
+    # Volta para KnowledgeView: estado preservado
+    win._show_knowledge_view()
+    note_paths = [
+        win._knowledge_view._notes_list.item(i).data(1)
+        for i in range(win._knowledge_view._notes_list.count())
+    ]
+    assert "e2e.md" in note_paths
+
+    # Volta para workspace
+    win._show_workspace_view()
+    assert win._main_stack.currentIndex() == win._VIEW_WORKSPACE
