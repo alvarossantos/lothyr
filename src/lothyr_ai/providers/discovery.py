@@ -62,11 +62,20 @@ class ProviderDiscoveryClient:
         payloads brutos.
         """
         url = base_url.rstrip("/") + "/models"
+        req = urllib.request.Request(url)
         try:
-            with self._opener(url, timeout=self._timeout_s) as resp:  # type: ignore[attr-defined]
+            with self._opener(req, timeout=self._timeout_s) as resp:  # type: ignore[attr-defined]
                 body = resp.read()
+                status_code = resp.getcode()
                 data = json.loads(body)
-        except (OSError, urllib.error.URLError, json.JSONDecodeError):
+        except (OSError, urllib.error.URLError):
+            return DiscoveryResult(
+                provider_id=provider_id,
+                available=False,
+                routes=[],
+                detail="provedor indisponível",
+            )
+        except (json.JSONDecodeError, ValueError):
             return DiscoveryResult(
                 provider_id=provider_id,
                 available=False,
@@ -74,6 +83,15 @@ class ProviderDiscoveryClient:
                 detail="provedor indisponível",
             )
         except Exception:  # noqa: BLE001 - sanitizar qualquer falha inesperada
+            return DiscoveryResult(
+                provider_id=provider_id,
+                available=False,
+                routes=[],
+                detail="provedor indisponível",
+            )
+
+        # Status HTTP de erro (4xx/5xx) é tratado como indisponível.
+        if status_code >= 400:
             return DiscoveryResult(
                 provider_id=provider_id,
                 available=False,
