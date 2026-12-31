@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from lothyr_ai.config import CREDENTIAL_KEYS
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderConfig:
@@ -50,6 +52,43 @@ class ProviderConfig:
                 f"Provider {self.id!r} must define only one of env_var or "
                 "secret_ref, not both"
             )
+        self._reject_literal_credentials()
+
+    def _reject_literal_credentials(self) -> None:
+        """Rejeita chaves de credencial sensíveis em ``extra``.
+
+        Credenciais nunca devem ser armazenadas literalmente na configuração
+        declarativa; devem ser resolvidas por referência (env_var / secret_ref).
+        """
+        for key in self.extra:
+            if key.lower() in CREDENTIAL_KEYS:
+                raise ValueError(
+                    f"Provider {self.id!r} has sensitive key {key!r} in 'extra'. "
+                    "Use env_var or secret_ref instead of storing credentials "
+                    "in plain configuration."
+                )
+
+
+def load_providers(configs: list[dict[str, Any]]) -> ProviderCatalog:
+    """Carrega e valida uma lista de configurações de provedores.
+
+    Cada entrada deve conter pelo menos ``id`` e ``kind``. Chaves de
+    credencial sensíveis em ``extra`` são rejeitadas.
+    """
+    providers: list[ProviderConfig] = []
+    for cfg in configs:
+        providers.append(
+            ProviderConfig(
+                id=cfg["id"],
+                kind=cfg["kind"],
+                base_url=cfg.get("base_url"),
+                discovery_enabled=cfg.get("discovery_enabled", False),
+                env_var=cfg.get("env_var"),
+                secret_ref=cfg.get("secret_ref"),
+                extra=cfg.get("extra", {}),
+            )
+        )
+    return ProviderCatalog(providers=tuple(providers))
 
 
 @dataclass(frozen=True, slots=True)
