@@ -19,6 +19,11 @@ DEFAULT_AGENT_DEFINITIONS = (
         executable="agy",
         launch_args=("acp",),
     ),
-    # Hermes launch command intentionally omitted until its installed entrypoint
-    # and gateway lifecycle are inspected and homologated.
+    # Hermes launch command intentionally omitted: Hermes runs as a standalone
+    # gateway/daemon (hermes-gateway.service, systemctl --user) with its own
+    # lifecycle (proxy, gateway, codex-runtime, desktop). It is NOT an ACP
+    # subprocess managed by AgentManager. Registering it here as an
+    # AgentDefinition would create an artificial lifecycle coupling. If
+    # hermes-acp becomes relevant on demand, it should enter as a dedicated
+    # bridge/client, not as an AgentManager-managed subprocess.
 )
