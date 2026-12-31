@@ -24,11 +24,11 @@ class ProviderRegistry:
         return self._catalog
 
     def get_credential(self, provider_id: str) -> str | None:
-        """Resolve a credencial do provedor por referência (env ou secret).
+        """Resolve o valor bruto da credencial do provedor por referência.
 
-        Nunca retorna o valor bruto em logs nem argv; apenas a referência
-        é exposta. O valor real deve ser consumido pelo caller de forma
-        controlada.
+        O valor bruto nunca deve ser gravado em logs nem passado como
+        argumento de comando de linha. Use :meth:`get_masked_credential`
+        para obter uma representação segura para diagnóstico.
         """
         provider = self._catalog.by_id(provider_id)
         if provider is None:
@@ -40,6 +40,17 @@ class ProviderRegistry:
             # Não implementa leitura direta de arquivo nem variável exposta.
             return None
         return None
+
+    def get_masked_credential(self, provider_id: str) -> str | None:
+        """Retorna a credencial mascarada para uso em logs e diagnóstico.
+
+        Nunca expõe o valor bruto: retorna apenas um marcador quando a
+        credencial está presente, ou ``None`` quando não há credencial
+        configurada.
+        """
+        if self.get_credential(provider_id) is None:
+            return None
+        return "***"
 
     def has_credential(self, provider_id: str) -> bool:
         """Retorna True se há uma credencial configurada para o provedor."""
