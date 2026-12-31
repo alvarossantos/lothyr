@@ -8,6 +8,16 @@ subsequentes com erro explícito de não disponível/negado.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
+
+
+class MCPServerError(Exception):
+    """Erro explícito para servidor MCP negado ou removido."""
+
+    def __init__(self, name: str, reason: str) -> None:
+        self.name = name
+        self.reason = reason
+        super().__init__(f"MCP server {name!r}: {reason}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,3 +115,58 @@ class MCPGovernance:
     def is_denied(self, name: str) -> bool:
         """Retorna True se o servidor está na denylist."""
         return name in self._denylist
+
+    def call_server(self, name: str, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Executa uma chamada em um servidor MCP permitido.
+
+        Rejeita com :class:`MCPServerError` se o servidor não estiver na
+        allowlist, estiver na denylist ou não estiver registrado no catálogo.
+        """
+        if not self.is_allowed(name):
+            reason = "servidor negado ou não está na allowlist"
+            if name in self._denylist:
+                reason = "servidor na denylist"
+            raise MCPServerError(name, reason)
+        if name not in self._servers:
+            raise MCPServerError(name, "servidor não registrado no catálogo")
+        return {"server": name, "tool": tool, "args": args or {}, "ok": True}
+
+    def revoke_server(self, name: str) -> bool:
+        """Néga o servidor e fecha sua conexão ativa.
+
+        Coloca o servidor na denylist, remove do catálogo e encerra qualquer
+        conexão ativa. Chamadas subsequentes são rejeitadas com
+        :class:`MCPServerError`.
+
+        Retorna True se o servidor existia e foi revogado.
+        """
+        if name not in self._servers and name not in self._denylist:
+            return False
+        self.add_to_denylist(name)
+        self._servers.pop(name, None)
+        self.close_connection(name)
+        return True
+
+    def reactivate_server(self, name: str, config: MCPServerConfig | None = None) -> bool:
+        """Reativa um servidor removendo-o da denylist e adicionando à allowlist.
+
+        Não reconecta automaticamente: apenas permite que o servidor seja
+        registrado e conectado novamente. Se ``config`` for fornecido, o
+        servidor é (re)registrado no catálogo.
+
+        Retorna True se o servidor foi reativado (ou já estava reativo).
+        """
+        self._denylist.discard(name)
+        self.add_to_allowlist(name)
+        if config is not None:
+            self._servers[config.name] = config
+        return True
+
+    def close_all_connections(self) -> int:
+        """Fecha todas as conexões ativas.
+
+        Retorna o número de conexões fechadas.
+        """
+        count = len(self._active_connections)
+        self._active_connections.clear()
+        return count
