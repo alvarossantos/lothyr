@@ -28,6 +28,7 @@ class TurnWorker(QThread):
     turn_finished = Signal(str)
     turn_cancelled = Signal()
     turn_failed = Signal(str)
+    activity_updated = Signal(str, str)
 
     def __init__(
         self,
@@ -53,6 +54,7 @@ class TurnWorker(QThread):
             loop.call_soon_threadsafe(task.cancel)
 
     def run(self) -> None:
+        self.activity_updated.emit("thinking", "Analisando pedido...")
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         self._loop = loop
