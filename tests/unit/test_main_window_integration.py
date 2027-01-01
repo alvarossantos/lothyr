@@ -42,15 +42,41 @@ class _FailingThenOkClient:
         self.fail_count = fail_count
         self.calls = 0
         self.config = type("Cfg", (), {"enabled": True})()
+        self._telemetry_total = 0
+        self._telemetry_ok = 0
+        self._telemetry_fail = 0
+        self._telemetry_latency = None
+        self._telemetry_status = "unknown"
 
     def is_enabled(self) -> bool:
         return self.config.enabled
 
+    def get_telemetry(self):
+        """Retorna snapshot de telemetria simplificado para testes."""
+        return type(
+            "Telemetry",
+            (),
+            {
+                "total_probes": self._telemetry_total,
+                "successful_probes": self._telemetry_ok,
+                "failed_probes": self._telemetry_fail,
+                "last_latency_ms": self._telemetry_latency,
+                "last_status": self._telemetry_status,
+            },
+        )()
+
     def probe(self):
         from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
+
         self.calls += 1
+        self._telemetry_total += 1
         if self.calls <= self.fail_count:
+            self._telemetry_fail += 1
+            self._telemetry_status = "offline"
             return HermesGatewayStatus(available=False, detail="timeout")
+        self._telemetry_ok += 1
+        self._telemetry_status = "online"
+        self._telemetry_latency = 42
         return HermesGatewayStatus(available=True, detail="ok")
 
 

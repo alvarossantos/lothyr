@@ -126,6 +126,39 @@ class GatewayStatusView(QWidget):
         self._retry_lbl.hide()
         layout.addWidget(self._retry_lbl)
 
+        # Painel de telemetria mascarada (sempre visível quando online)
+        self._telemetry_card = QFrame()
+        self._telemetry_card.setObjectName("card")
+        telemetry_layout = QVBoxLayout(self._telemetry_card)
+        telemetry_layout.setContentsMargins(12, 12, 12, 12)
+
+        tel_header = QLabel("Telemetria (mascarada)")
+        tel_header.setObjectName("pageTitle")
+        telemetry_layout.addWidget(tel_header)
+
+        self._telemetry_total_lbl = QLabel("Total: 0")
+        self._telemetry_total_lbl.setObjectName("muted")
+        telemetry_layout.addWidget(self._telemetry_total_lbl)
+
+        self._telemetry_ok_lbl = QLabel("Sucesso: 0")
+        self._telemetry_ok_lbl.setObjectName("muted")
+        telemetry_layout.addWidget(self._telemetry_ok_lbl)
+
+        self._telemetry_fail_lbl = QLabel("Falhas: 0")
+        self._telemetry_fail_lbl.setObjectName("muted")
+        telemetry_layout.addWidget(self._telemetry_fail_lbl)
+
+        self._telemetry_latency_lbl = QLabel("Última latência: — ms")
+        self._telemetry_latency_lbl.setObjectName("muted")
+        telemetry_layout.addWidget(self._telemetry_latency_lbl)
+
+        self._telemetry_status_lbl = QLabel("Status: desconhecido")
+        self._telemetry_status_lbl.setObjectName("muted")
+        telemetry_layout.addWidget(self._telemetry_status_lbl)
+
+        self._telemetry_card.hide()
+        layout.addWidget(self._telemetry_card)
+
         layout.addStretch(1)
 
     # ------------------------------------------------------------------
@@ -161,6 +194,7 @@ class GatewayStatusView(QWidget):
             self._retry_count = 0
             self._retry_lbl.hide()
             self._status_card.hide()
+            self._telemetry_card.hide()
             self._state_view.set_state(
                 "disabled",
                 "Desabilitado",
@@ -206,6 +240,7 @@ class GatewayStatusView(QWidget):
             self._status_indicator.style().unpolish(self._status_indicator)
             self._status_indicator.style().polish(self._status_indicator)
             self._detail_lbl.setText(status.detail or "ok")
+            self._update_telemetry_display()
         else:
             self._retry_count += 1
             self._show_retry()
@@ -215,6 +250,7 @@ class GatewayStatusView(QWidget):
                 status.detail or "indisponível",
             )
             self._state_view.show()
+            self._telemetry_card.hide()
 
     def _show_retry(self) -> None:
         """Exibe o contador de tentativas de retry."""
@@ -222,6 +258,21 @@ class GatewayStatusView(QWidget):
             f"Tentativa {self._retry_count} — clique em ↻ para tentar novamente."
         )
         self._retry_lbl.show()
+
+    def _update_telemetry_display(self) -> None:
+        """Atualiza o painel de telemetria mascarada com dados do cliente."""
+        tel = self._client.get_telemetry()
+        self._telemetry_total_lbl.setText(f"Total: {tel.total_probes}")
+        self._telemetry_ok_lbl.setText(f"Sucesso: {tel.successful_probes}")
+        self._telemetry_fail_lbl.setText(f"Falhas: {tel.failed_probes}")
+        if tel.last_latency_ms is not None:
+            self._telemetry_latency_lbl.setText(
+                f"Última latência: {tel.last_latency_ms} ms"
+            )
+        else:
+            self._telemetry_latency_lbl.setText("Última latência: — ms")
+        self._telemetry_status_lbl.setText(f"Status: {tel.last_status}")
+        self._telemetry_card.show()
 
     # ------------------------------------------------------------------
     # Lifecycle

@@ -23,14 +23,41 @@ class _FakeClient:
         self.calls: int = 0
         # Simula a config do cliente real
         self.config = type("Cfg", (), {"enabled": True})()
+        self._telemetry_total = 0
+        self._telemetry_ok = 0
+        self._telemetry_fail = 0
+        self._telemetry_latency = None
+        self._telemetry_status = "unknown"
 
     def is_enabled(self) -> bool:
         return self.config.enabled
+
+    def get_telemetry(self):
+        """Retorna snapshot de telemetria simplificado para testes."""
+        return type(
+            "Telemetry",
+            (),
+            {
+                "total_probes": self._telemetry_total,
+                "successful_probes": self._telemetry_ok,
+                "failed_probes": self._telemetry_fail,
+                "last_latency_ms": self._telemetry_latency,
+                "last_status": self._telemetry_status,
+            },
+        )()
 
     def probe(self):
         self.calls += 1
         if self._raise_on_probe:
             raise TimeoutError("conexão expirou")
+        self._telemetry_total += 1
+        if self._available:
+            self._telemetry_ok += 1
+            self._telemetry_status = "online"
+            self._telemetry_latency = 42
+        else:
+            self._telemetry_fail += 1
+            self._telemetry_status = "offline"
         return HermesGatewayStatus(
             available=self._available,
             detail=self._detail,
