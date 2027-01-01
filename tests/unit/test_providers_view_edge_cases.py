@@ -113,8 +113,8 @@ def test_providers_view_empty_state_no_secrets(tmp_path: Path, app) -> None:
     view.show()
     view.refresh()
 
-    assert view._empty_state.isVisible()
-    assert view._empty_state.text() == "Nenhum provedor configurado."
-    assert "API_KEY" not in view._empty_state.text()
-    assert "secret" not in view._empty_state.text().lower()
+    assert view._state_view.isVisible()
+    assert view._state_view._title_lbl.text() == "Nenhum provedor configurado."
+    assert "API_KEY" not in view._state_view._title_lbl.text()
+    assert "secret" not in view._state_view._title_lbl.text().lower()
     assert view._providers_list.count() == 0

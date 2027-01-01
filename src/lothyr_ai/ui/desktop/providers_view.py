@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from lothyr_ai.providers.registry import ProviderRegistry
 from lothyr_ai.ui.desktop.animations import fade_in_widget
+from lothyr_ai.ui.desktop.state_view import StateView
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
 
 
@@ -79,11 +80,13 @@ class ProvidersView(QWidget):
         layout.addWidget(self._providers_list, stretch=1)
 
         # Estado vazio (inicialmente oculto)
-        self._empty_state = QLabel("Nenhum provedor configurado.")
-        self._empty_state.setObjectName("muted")
-        self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._empty_state.hide()
-        layout.addWidget(self._empty_state)
+        self._state_view = StateView.empty(
+            "Nenhum provedor configurado.",
+            description="Adicione um provedor para começar a usar.",
+            palette=self._palette,
+        )
+        self._state_view.hide()
+        layout.addWidget(self._state_view)
 
         # Barra de status
         self._status_lbl = QLabel()
@@ -105,7 +108,7 @@ class ProvidersView(QWidget):
         limpa o status, evitando vazamento de informações entre abas.
         """
         self._providers_list.clear()
-        self._empty_state.hide()
+        self._state_view.hide()
         self._status_lbl.setText("")
 
     # ------------------------------------------------------------------
@@ -115,22 +118,30 @@ class ProvidersView(QWidget):
     def _refresh(self) -> None:
         """Atualiza a lista de provedores."""
         self._providers_list.clear()
-        self._empty_state.hide()
+        self._state_view.hide()
         self._status_lbl.setText("")
 
         try:
             providers = self._registry.list_providers()
         except Exception as exc:  # noqa: BLE001 - sanitizar falha do catálogo
             self._providers_list.hide()
-            self._empty_state.setText(f"Erro ao carregar provedores: {exc}")
-            self._empty_state.show()
+            self._state_view.set_state(
+                "error",
+                "Erro ao carregar provedores.",
+                str(exc),
+            )
+            self._state_view.show()
             self._status_lbl.setText("Erro ao carregar provedores.")
             return
 
         if not providers:
             self._providers_list.hide()
-            self._empty_state.setText("Nenhum provedor configurado.")
-            self._empty_state.show()
+            self._state_view.set_state(
+                "empty",
+                "Nenhum provedor configurado.",
+                "Adicione um provedor para começar a usar.",
+            )
+            self._state_view.show()
             self._status_lbl.setText("Nenhum provedor configurado.")
             return
 

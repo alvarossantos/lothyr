@@ -35,9 +35,8 @@ def test_providers_view_empty(tmp_path: Path, app) -> None:
     view.show()
 
     assert view._providers_list.count() == 0
-    assert view._empty_state.isVisible()
-    assert "Nenhum provedor configurado" in view._empty_state.text()
-
+    assert view._state_view.isVisible()
+    assert "Nenhum provedor configurado" in view._state_view._title_lbl.text()
 
 def test_providers_view_with_providers(monkeypatch, tmp_path: Path, app) -> None:
     """Lista provedores com credenciais mascaradas."""
@@ -67,7 +66,7 @@ def test_providers_view_with_providers(monkeypatch, tmp_path: Path, app) -> None
     view.refresh()
 
     assert view._providers_list.count() == 2
-    assert view._empty_state.isHidden()
+    assert view._state_view.isHidden()
 
     # Verifica que credenciais são mascaradas (não expostas brutas)
     item0 = view._providers_list.item(0)
@@ -109,9 +108,8 @@ def test_mcp_governance_view_empty(app) -> None:
     view.show()
 
     assert view._servers_list.count() == 0
-    assert view._empty_state.isVisible()
-    assert "Nenhum servidor MCP configurado" in view._empty_state.text()
-
+    assert view._state_view.isVisible()
+    assert "Nenhum servidor MCP configurado" in view._state_view._title_lbl.text()
 
 def test_mcp_governance_view_with_servers(app) -> None:
     """Lista servidores com allowlist/denylist e conexão ativa."""
@@ -128,7 +126,7 @@ def test_mcp_governance_view_with_servers(app) -> None:
     view.refresh()
 
     assert view._servers_list.count() == 2
-    assert view._empty_state.isHidden()
+    assert view._state_view.isHidden()
 
     item0 = view._servers_list.item(0)
     assert item0.text() == "s1  [mcp-server]  [allowed, connected]"
@@ -159,7 +157,7 @@ def test_mcp_governance_revoke_and_reactivate(app) -> None:
     assert gov.is_denied("s1")
     assert not gov.has_active_connection("s1")
     assert view._servers_list.count() == 0
-    assert view._empty_state.isVisible()
+    assert view._state_view.isVisible()
 
     # Reativa (chama diretamente no gov, pois após revogar o servidor sai do catálogo
     # e não há item para selecionar na view)

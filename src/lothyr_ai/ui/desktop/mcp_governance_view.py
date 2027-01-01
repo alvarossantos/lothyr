@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from lothyr_ai.mcp.governance import MCPGovernance
 from lothyr_ai.ui.desktop.animations import fade_in_widget
+from lothyr_ai.ui.desktop.state_view import StateView
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
 
 
@@ -78,11 +79,13 @@ class McpGovernanceView(QWidget):
         layout.addWidget(self._servers_list, stretch=1)
 
         # Estado vazio (inicialmente oculto)
-        self._empty_state = QLabel("Nenhum servidor MCP configurado.")
-        self._empty_state.setObjectName("muted")
-        self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._empty_state.hide()
-        layout.addWidget(self._empty_state)
+        self._state_view = StateView.empty(
+            "Nenhum servidor MCP configurado.",
+            description="Adicione um servidor para começar a usar.",
+            palette=self._palette,
+        )
+        self._state_view.hide()
+        layout.addWidget(self._state_view)
 
         # Ações
         actions = QFrame()
@@ -130,7 +133,7 @@ class McpGovernanceView(QWidget):
         limpa o status, evitando vazamento de informações entre abas.
         """
         self._servers_list.clear()
-        self._empty_state.hide()
+        self._state_view.hide()
         self._status_lbl.setText("")
 
     # ------------------------------------------------------------------
@@ -140,22 +143,30 @@ class McpGovernanceView(QWidget):
     def _refresh(self) -> None:
         """Atualiza a lista de servidores."""
         self._servers_list.clear()
-        self._empty_state.hide()
+        self._state_view.hide()
         self._status_lbl.setText("")
 
         try:
             servers = self._governance.list_servers()
         except Exception as exc:  # noqa: BLE001 - sanitizar falha de governança
             self._servers_list.hide()
-            self._empty_state.setText(f"Erro ao carregar servidores: {exc}")
-            self._empty_state.show()
+            self._state_view.set_state(
+                "error",
+                "Erro ao carregar servidores.",
+                str(exc),
+            )
+            self._state_view.show()
             self._status_lbl.setText("Erro ao carregar servidores.")
             return
 
         if not servers:
             self._servers_list.hide()
-            self._empty_state.setText("Nenhum servidor MCP configurado.")
-            self._empty_state.show()
+            self._state_view.set_state(
+                "empty",
+                "Nenhum servidor MCP configurado.",
+                "Adicione um servidor para começar a usar.",
+            )
+            self._state_view.show()
             self._status_lbl.setText("Nenhum servidor MCP configurado.")
             return
 

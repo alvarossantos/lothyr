@@ -291,7 +291,7 @@ def test_providers_view_reset_state_on_tab_switch(app, tmp_path: Path) -> None:
     # Preenche a lista de provedores
     win._show_providers_view()
     assert win._providers_view._providers_list.count() == 3
-    assert win._providers_view._empty_state.isHidden()
+    assert win._providers_view._state_view.isHidden()
 
     # Sai da aba: estado deve ser resetado
     win._show_knowledge_view()
@@ -299,7 +299,7 @@ def test_providers_view_reset_state_on_tab_switch(app, tmp_path: Path) -> None:
 
     # A view de providers foi resetada (lista vazia, estado escondido)
     assert win._providers_view._providers_list.count() == 0
-    assert win._providers_view._empty_state.isHidden()
+    assert win._providers_view._state_view.isHidden()
     assert win._providers_view._status_lbl.text() == ""
 
     # Volta para providers: re-popula normalmente
@@ -337,7 +337,7 @@ def test_mcp_governance_view_reset_state_on_tab_switch(
     win._show_gateway_view()
 
     assert win._mcp_governance_view._servers_list.count() == 0
-    assert win._mcp_governance_view._empty_state.isHidden()
+    assert win._mcp_governance_view._state_view.isHidden()
     assert win._mcp_governance_view._status_lbl.text() == ""
 
     # Volta para MCP: re-popula normalmente
