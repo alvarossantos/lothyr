@@ -34,14 +34,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from lothyr_ai.agents.defaults import DEFAULT_AGENT_DEFINITIONS
 from lothyr_ai.agents.hermes_gateway import (
     HermesGatewayClient,
     HermesGatewayConfig,
 )
+from lothyr_ai.agents.manager import AgentManager
 from lothyr_ai.context.knowledge_store import KnowledgeStore, KnowledgeStoreError
 from lothyr_ai.context.quiet_bridge import QuietBridge
 from lothyr_ai.context.runtime import open_knowledge_runtime
 from lothyr_ai.mcp.governance import MCPGovernance
+from lothyr_ai.orchestration.approval_controller import ApprovalController
 from lothyr_ai.providers.config import ProviderCatalog, ProviderConfig
 from lothyr_ai.providers.registry import ProviderRegistry
 from lothyr_ai.ui.desktop.agents import AgentProfile, load_agents
@@ -266,6 +269,7 @@ class LothyrMainWindow(QMainWindow):
         super().__init__()
         self._vault_dir = vault_dir
         self._connected_session = None
+        self._approval_controller = ApprovalController(AgentManager(DEFAULT_AGENT_DEFINITIONS))
         self._composer = ChatComposer(self)
         self._palette = resolve_desktop_palette(theme_name)
         self._agents: list[AgentProfile] = load_agents()
@@ -405,16 +409,22 @@ class LothyrMainWindow(QMainWindow):
             action_description="Executar comando no terminal integrado",
             resource_type="command",
             palette=self._palette,
+            approval_controller=self._approval_controller,
+            agent_id=self._default_agent_id,
         )
         self._main_stack.addWidget(self._permission_card)
 
-        self._memory_graph = MemoryGraphPanel(palette=self._palette)
+        self._memory_graph = MemoryGraphPanel(
+            palette=self._palette, vault_dir=self._vault_dir
+        )
         self._main_stack.addWidget(self._memory_graph)
 
         self._browser_panel = BrowserPanel(palette=self._palette)
         self._main_stack.addWidget(self._browser_panel)
 
-        self._terminal_panel = TerminalPanel(palette=self._palette)
+        self._terminal_panel = TerminalPanel(
+            palette=self._palette, cwd=self._workspace_dir
+        )
         self._main_stack.addWidget(self._terminal_panel)
 
         outer.addWidget(self._main_stack, stretch=1)

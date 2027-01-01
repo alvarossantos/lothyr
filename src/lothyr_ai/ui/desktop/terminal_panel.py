@@ -1,15 +1,14 @@
 """Terminal integrado para execução de comandos shell.
 
 Exibe um terminal simples com histórico de comandos e saída.
-Não é um terminal PTY completo, mas permite executar comandos
-shell e ver a saída em tempo real.
+Executa comandos via ``ShellWorker`` em thread de background, sem
+bloquear a UI.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
+from lothyr_ai.ui.desktop.worker import ShellWorker
 
 
 class TerminalPanel(QWidget):
@@ -29,12 +29,15 @@ class TerminalPanel(QWidget):
         self,
         *,
         palette: Any = None,
+        cwd: Any | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._palette = palette or resolve_desktop_palette()
+        self._cwd = cwd
         self._command_history: list[str] = []
         self._history_index = 0
+        self._worker: ShellWorker | None = None
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -141,21 +144,19 @@ class TerminalPanel(QWidget):
         # Limpa input
         self._input.clear()
 
-        # Simula execução (em produção, usaria subprocess real)
-        QTimer.singleShot(100, lambda: self._show_result(cmd))
+        # Executa via ShellWorker em background
+        self._worker = ShellWorker(cmd, cwd=self._cwd)
+        self._worker.output_ready.connect(self._on_shell_output_ready)
+        self._worker.start()
 
-    def _show_result(self, cmd: str) -> None:
+    def _on_shell_output_ready(self, output: str, exit_code: int) -> None:
         current = self._output.text()
-        if cmd in ("ls", "dir"):
-            result = "file1.txt  file2.md  dir1/\n"
-        elif cmd == "pwd":
-            result = "/home/alvaro/lothyr\n"
-        elif cmd == "echo":
-            result = "\n"
-        elif cmd.startswith("echo "):
-            result = f"{cmd[5:]}\n"
-        else:
-            result = f"comando não reconhecido: {cmd}\n"
+        color_tag = (
+            f"color: {self._palette.success};"
+            if exit_code == 0
+            else f"color: {self._palette.error};"
+        )
+        result = f'<span style="{color_tag}">{output.rstrip() or "(sem saída)"}</span>'
         self._output.setText(f"{current}{result}\n> ")
 
     def _clear(self) -> None:

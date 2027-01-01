@@ -5,6 +5,10 @@ Exibe uma solicitação de permissão com:
 - Tipo de recurso (comando, arquivo, rede, etc.)
 - Botões Aprovar/Rejeitar
 - Timeout automático
+
+Conecta-se ao ``ApprovalController`` para enviar decisões via adapter
+do agente, com fallback para callbacks diretos quando não houver
+controller configurado.
 """
 
 from __future__ import annotations
@@ -23,7 +27,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from lothyr_ai.core.agent import ApprovalDecision
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
+
+if True:
+    from lothyr_ai.orchestration.approval_controller import ApprovalController
 
 
 class PermissionCard(QFrame):
@@ -39,6 +47,8 @@ class PermissionCard(QFrame):
         on_reject: Callable[[str], None] | None = None,
         timeout_seconds: float = 30.0,
         palette: Any = None,
+        approval_controller: ApprovalController | None = None,
+        agent_id: Any = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -50,6 +60,8 @@ class PermissionCard(QFrame):
         self._timeout_timer = QTimer(self)
         self._timeout_timer.setSingleShot(True)
         self._timeout_timer.timeout.connect(self._on_timeout)
+        self._approval_controller = approval_controller
+        self._agent_id = agent_id
 
         self.setObjectName("permissionCard")
         self.setFrameStyle(QFrame.Shape.StyledPanel)
@@ -161,16 +173,47 @@ class PermissionCard(QFrame):
         self._timeout_tick.stop()
         self.reject_action()
 
+    def _send_approval_decision(self, decision: ApprovalDecision) -> None:
+        """Envia decisão via ApprovalController com fallback para callback direto."""
+        if self._approval_controller is not None and self._agent_id is not None:
+            try:
+                import asyncio
+                from uuid import UUID
+
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    # Criar tarefa no loop existente
+                    asyncio.ensure_future(
+                        self._approval_controller.respond_approval(
+                            request_id=UUID(self._action_id),
+                            agent_id=self._agent_id,
+                            decision=decision,
+                        )
+                    )
+                else:
+                    asyncio.run(
+                        self._approval_controller.respond_approval(
+                            request_id=UUID(self._action_id),
+                            agent_id=self._agent_id,
+                            decision=decision,
+                        )
+                    )
+            except Exception:  # noqa: BLE001 - erro de rede/protocolo/adapter
+                _exc = None  # silenciosamente cai para callback direto
+        # Fallback para callback direto
+        if decision == ApprovalDecision.APPROVED and self._on_approve:
+            self._on_approve(self._action_id)
+        elif decision == ApprovalDecision.REJECTED and self._on_reject:
+            self._on_reject(self._action_id)
+
     def approve_action(self) -> None:
         self._timeout_tick.stop()
         self._timeout_timer.stop()
-        if self._on_approve:
-            self._on_approve(self._action_id)
+        self._send_approval_decision(ApprovalDecision.APPROVED)
         self.deleteLater()
 
     def reject_action(self) -> None:
         self._timeout_tick.stop()
         self._timeout_timer.stop()
-        if self._on_reject:
-            self._on_reject(self._action_id)
+        self._send_approval_decision(ApprovalDecision.REJECTED)
         self.deleteLater()
