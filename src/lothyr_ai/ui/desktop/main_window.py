@@ -46,6 +46,7 @@ from lothyr_ai.providers.config import ProviderCatalog, ProviderConfig
 from lothyr_ai.providers.registry import ProviderRegistry
 from lothyr_ai.ui.desktop.agents import AgentProfile, load_agents
 from lothyr_ai.ui.desktop.approvals_view import ApprovalsView
+from lothyr_ai.ui.desktop.browser_panel import BrowserPanel
 from lothyr_ai.ui.desktop.compositor import ChatComposer
 from lothyr_ai.ui.desktop.dialogs import (
     CreateAutomationDialog,
@@ -56,9 +57,12 @@ from lothyr_ai.ui.desktop.dialogs import (
 from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
 from lothyr_ai.ui.desktop.knowledge_view import KnowledgeView
 from lothyr_ai.ui.desktop.mcp_governance_view import McpGovernanceView
+from lothyr_ai.ui.desktop.memory_graph import MemoryGraphPanel
 from lothyr_ai.ui.desktop.message_bubble import MessageBubble
 from lothyr_ai.ui.desktop.panels import build_right_panel, build_sidebar
+from lothyr_ai.ui.desktop.permission_card import PermissionCard
 from lothyr_ai.ui.desktop.providers_view import ProvidersView
+from lothyr_ai.ui.desktop.terminal_panel import TerminalPanel
 from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
 from lothyr_ai.ui.desktop.worker import TurnWorker
 from lothyr_ai.ui.tui import save_theme
@@ -253,6 +257,10 @@ class LothyrMainWindow(QMainWindow):
     _VIEW_GATEWAY = 5
     _VIEW_PROVIDERS = 6
     _VIEW_MCP_GOVERNANCE = 7
+    _VIEW_PERMISSION = 8
+    _VIEW_MEMORY_GRAPH = 9
+    _VIEW_BROWSER = 10
+    _VIEW_TERMINAL = 11
 
     def __init__(self, *, theme_name: str | None = None, vault_dir: Path | None = None) -> None:
         super().__init__()
@@ -390,6 +398,25 @@ class LothyrMainWindow(QMainWindow):
             self._mcp_governance, palette=self._palette
         )
         self._main_stack.addWidget(self._mcp_governance_view)
+
+        # Telas do Figma (PR 035)
+        self._permission_card = PermissionCard(
+            action_id="perm-001",
+            action_description="Executar comando no terminal integrado",
+            resource_type="command",
+            palette=self._palette,
+        )
+        self._main_stack.addWidget(self._permission_card)
+
+        self._memory_graph = MemoryGraphPanel(palette=self._palette)
+        self._main_stack.addWidget(self._memory_graph)
+
+        self._browser_panel = BrowserPanel(palette=self._palette)
+        self._main_stack.addWidget(self._browser_panel)
+
+        self._terminal_panel = TerminalPanel(palette=self._palette)
+        self._main_stack.addWidget(self._terminal_panel)
+
         outer.addWidget(self._main_stack, stretch=1)
 
         QShortcut(QKeySequence("Escape"), self, activated=self._cancel_turn)
@@ -425,6 +452,10 @@ class LothyrMainWindow(QMainWindow):
             ("Gateway", self._show_gateway_view, "Status Hermes Gateway"),
             ("Provedores", self._show_providers_view, "Provedores de modelo"),
             ("Governança MCP", self._show_mcp_governance_view, "Governança MCP"),
+            ("Permissão", self._show_permission_view, "Cartão de permissão"),
+            ("Memória", self._show_memory_graph_view, "Grafo de memória"),
+            ("Navegador", self._show_browser_view, "Navegador integrado"),
+            ("Terminal", self._show_terminal_view, "Terminal integrado"),
         ]
         self._nav_buttons = {}
         for label, handler, tooltip in nav_items:
@@ -897,6 +928,10 @@ class LothyrMainWindow(QMainWindow):
             self._nav_buttons.get("Gateway"): view_idx == self._VIEW_GATEWAY,
             self._nav_buttons.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
             self._nav_buttons.get("Governança MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
+            self._nav_buttons.get("Permissão"): view_idx == self._VIEW_PERMISSION,
+            self._nav_buttons.get("Memória"): view_idx == self._VIEW_MEMORY_GRAPH,
+            self._nav_buttons.get("Navegador"): view_idx == self._VIEW_BROWSER,
+            self._nav_buttons.get("Terminal"): view_idx == self._VIEW_TERMINAL,
         }
         for btn, active in nav_map.items():
             btn.setProperty("active", active)
@@ -934,6 +969,19 @@ class LothyrMainWindow(QMainWindow):
     def _show_mcp_governance_view(self) -> None:
         self._mcp_governance_view.refresh()
         self._set_nav_active(self._VIEW_MCP_GOVERNANCE)
+
+    def _show_permission_view(self) -> None:
+        self._set_nav_active(self._VIEW_PERMISSION)
+
+    def _show_memory_graph_view(self) -> None:
+        self._memory_graph._graph._reload()
+        self._set_nav_active(self._VIEW_MEMORY_GRAPH)
+
+    def _show_browser_view(self) -> None:
+        self._set_nav_active(self._VIEW_BROWSER)
+
+    def _show_terminal_view(self) -> None:
+        self._set_nav_active(self._VIEW_TERMINAL)
 
     def _refresh_history_projects(self) -> None:
         self._history_projects_list.clear()
