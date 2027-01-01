@@ -74,6 +74,52 @@ class HermesGatewayStatus:
     """Número de tentativas de retry acumuladas. Zero quando não houve
     falha ou quando o cliente está desabilitado."""
 
+    latency_ms: int | None = None
+    """Latência da consulta em milissegundos (apenas quando disponível,
+    sem expor URLs ou detalhes de rede)."""
+
+
+@dataclass(frozen=True, slots=True)
+class HermesGatewayTelemetry:
+    """Snapshot de telemetria do Hermes Gateway.
+
+    Expõe apenas contadores e status agregados, **sem** vazar URLs,
+    tokens, credenciais ou payloads brutos. Todos os valores são
+    seguros para exibição em logs e UI.
+    """
+
+    total_probes: int = 0
+    """Número total de consultas (probes) realizadas."""
+
+    successful_probes: int = 0
+    """Número de consultas que retornaram disponível."""
+
+    failed_probes: int = 0
+    """Número de consultas que falharam."""
+
+    last_latency_ms: int | None = None
+    """Latência da última consulta em ms (None se nunca houve consulta
+    bem-sucedida com medição de latência)."""
+
+    last_status: str = "unknown"
+    """Último status observado: 'unknown', 'online', 'offline',
+    'disabled'."""
+
+    retry_count_total: int = 0
+    """Total de tentativas de retry acumuladas em todas as consultas."""
+
+    @property
+    def success_rate(self) -> float:
+        """Taxa de sucesso entre 0.0 e 1.0 (0.0 se não houver consultas)."""
+        if self.total_probes == 0:
+            return 0.0
+        return self.successful_probes / self.total_probes
+
+    @property
+    def is_healthy(self) -> bool:
+        """True se a última consulta foi bem-sucedida."""
+        return self.last_status == "online"
+
 
 class HermesGatewayError(Exception):
     """Erro base do bridge Hermes Gateway."""
@@ -107,10 +153,36 @@ class HermesGatewayClient:
     ) -> None:
         self.config = config
         self._opener = opener or urllib.request.urlopen
+        self._telemetry = HermesGatewayTelemetry()
 
     def is_enabled(self) -> bool:
         """Retorna True se o cliente está habilitado para fazer requisições."""
         return bool(self.config.enabled)
+
+    def get_telemetry(self) -> HermesGatewayTelemetry:
+        """Retorna snapshot de telemetria do gateway.
+
+        Os dados são seguros para exibição em logs e UI: nunca vazam
+        URLs, tokens, credenciais ou payloads brutos.
+        """
+        return self._telemetry
+
+    def _update_telemetry(
+        self,
+        *,
+        available: bool,
+        latency_ms: int | None = None,
+        retry_count: int = 0,
+    ) -> None:
+        """Atualiza a telemetria interna após uma consulta."""
+        self._telemetry = HermesGatewayTelemetry(
+            total_probes=self._telemetry.total_probes + 1,
+            successful_probes=self._telemetry.successful_probes + (1 if available else 0),
+            failed_probes=self._telemetry.failed_probes + (0 if available else 1),
+            last_latency_ms=latency_ms if available else self._telemetry.last_latency_ms,
+            last_status="online" if available else "offline",
+            retry_count_total=self._telemetry.retry_count_total + retry_count,
+        )
 
     def probe(self) -> HermesGatewayStatus:
         """Consulta o healthcheck do gateway.
@@ -120,12 +192,27 @@ class HermesGatewayClient:
         sanitizado sem vazar URLs, cabeçalhos ou payloads brutos.
         """
         if not self.config.enabled:
+            self._update_telemetry(available=False, latency_ms=None)
             return HermesGatewayStatus(
                 available=False,
                 detail="gateway desabilitado (opt-in)",
             )
 
-        return self.call_gateway("health")
+        start = time.monotonic()
+        status = self.call_gateway("health")
+        latency_ms = int((time.monotonic() - start) * 1000)
+        self._update_telemetry(
+            available=status.available,
+            latency_ms=latency_ms if status.available else None,
+            retry_count=status.retry_count,
+        )
+        return HermesGatewayStatus(
+            available=status.available,
+            detail=status.detail,
+            payload=status.payload,
+            retry_count=status.retry_count,
+            latency_ms=latency_ms,
+        )
 
     def probe_with_retry(
         self,
@@ -142,6 +229,7 @@ class HermesGatewayClient:
         foram necessárias (0 se não houve falha).
         """
         if not self.config.enabled:
+            self._update_telemetry(available=False, latency_ms=None)
             return HermesGatewayStatus(
                 available=False,
                 detail="gateway desabilitado (opt-in)",
@@ -150,14 +238,22 @@ class HermesGatewayClient:
 
         last_status: HermesGatewayStatus | None = None
         for attempt in range(max_retries + 1):
+            start = time.monotonic()
             status = self.call_gateway("health")
+            latency_ms = int((time.monotonic() - start) * 1000)
             last_status = status
             if status.available:
+                self._update_telemetry(
+                    available=True,
+                    latency_ms=latency_ms,
+                    retry_count=attempt,
+                )
                 return HermesGatewayStatus(
                     available=True,
                     detail=status.detail,
                     payload=status.payload,
                     retry_count=attempt,
+                    latency_ms=latency_ms,
                 )
             if attempt < max_retries:
                 delay = base_delay_s * (2**attempt)
@@ -166,11 +262,21 @@ class HermesGatewayClient:
         # Todas as tentativas falharam; retorna o último status com o
         # contador de retry completo.
         if last_status is not None:
+            self._update_telemetry(
+                available=False,
+                latency_ms=None,
+                retry_count=max_retries + 1,
+            )
             return HermesGatewayStatus(
                 available=False,
                 detail=last_status.detail or "gateway indisponível",
                 retry_count=max_retries + 1,
             )
+        self._update_telemetry(
+            available=False,
+            latency_ms=None,
+            retry_count=max_retries + 1,
+        )
         return HermesGatewayStatus(
             available=False,
             detail="gateway indisponível",
