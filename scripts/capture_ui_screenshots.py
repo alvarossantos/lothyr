@@ -62,6 +62,16 @@ def main() -> int:
     win._gateway_status_view.refresh()
     capturar("gateway_status_view")
 
+    # 4. ProvidersView
+    win._show_providers_view()
+    win._providers_view.refresh()
+    capturar("providers_view")
+
+    # 5. McpGovernanceView
+    win._show_mcp_governance_view()
+    win._mcp_governance_view.refresh()
+    capturar("mcp_governance_view")
+
     print(f"\n{capturas.__len__()} captura(ões) salvas em {out_dir.resolve()}")
     return 0
 

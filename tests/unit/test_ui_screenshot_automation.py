@@ -43,9 +43,15 @@ def test_capture_ui_screenshots(tmp_path: Path) -> None:
     assert resultado.returncode == 0, f"Script falhou com código {resultado.returncode}"
 
     pngs = sorted(out_dir.glob("*.png"))
-    assert len(pngs) == 3, f"Esperava 3 PNGs, encontrou {len(pngs)}: {[p.name for p in pngs]}"
+    assert len(pngs) == 5, f"Esperava 5 PNGs, encontrou {len(pngs)}: {[p.name for p in pngs]}"
 
-    nomes_esperados = {"knowledge_view.png", "approvals_view.png", "gateway_status_view.png"}
+    nomes_esperados = {
+        "knowledge_view.png",
+        "approvals_view.png",
+        "gateway_status_view.png",
+        "providers_view.png",
+        "mcp_governance_view.png",
+    }
     nomes_encontrados = {p.name for p in pngs}
     assert nomes_encontrados == nomes_esperados, f"Nomes inesperados: {nomes_encontrados}"
 
