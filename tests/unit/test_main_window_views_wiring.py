@@ -130,6 +130,19 @@ def test_gateway_retry_count_enabled_false(app, tmp_path: Path) -> None:
             from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
             return HermesGatewayStatus(available=True, detail="ok")
 
+        def get_telemetry(self):
+            return type(
+                "Telemetry",
+                (),
+                {
+                    "total_probes": 0,
+                    "successful_probes": 0,
+                    "failed_probes": 0,
+                    "last_latency_ms": None,
+                    "last_status": "unknown",
+                },
+            )()
+
     client = _CountingClient()
     win._gateway_client = client
     win._gateway_status_view = win._main_stack.widget(win._VIEW_GATEWAY)
@@ -154,12 +167,31 @@ def test_gateway_retry_count_accumulates_on_failures(app, tmp_path: Path) -> Non
     class _FailingClient:
         def __init__(self) -> None:
             self.calls = 0
+            self._telemetry_total = 0
+            self._telemetry_ok = 0
+            self._telemetry_fail = 0
+            self._telemetry_latency = None
+            self._telemetry_status = "unknown"
 
         def is_enabled(self) -> bool:
             return True
 
+        def get_telemetry(self):
+            return type(
+                "Telemetry",
+                (),
+                {
+                    "total_probes": self._telemetry_total,
+                    "successful_probes": self._telemetry_ok,
+                    "failed_probes": self._telemetry_fail,
+                    "last_latency_ms": self._telemetry_latency,
+                    "last_status": self._telemetry_status,
+                },
+            )()
+
         def probe(self):
             self.calls += 1
+            self._telemetry_total += 1
             from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
             return HermesGatewayStatus(available=False, detail="timeout")
 
@@ -191,15 +223,39 @@ def test_gateway_retry_count_resets_on_success(app, tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls = 0
             self._fail = True
+            self._telemetry_total = 0
+            self._telemetry_ok = 0
+            self._telemetry_fail = 0
+            self._telemetry_latency = None
+            self._telemetry_status = "unknown"
 
         def is_enabled(self) -> bool:
             return True
 
+        def get_telemetry(self):
+            return type(
+                "Telemetry",
+                (),
+                {
+                    "total_probes": self._telemetry_total,
+                    "successful_probes": self._telemetry_ok,
+                    "failed_probes": self._telemetry_fail,
+                    "last_latency_ms": self._telemetry_latency,
+                    "last_status": self._telemetry_status,
+                },
+            )()
+
         def probe(self):
             self.calls += 1
+            self._telemetry_total += 1
             from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
             if self._fail:
+                self._telemetry_fail += 1
+                self._telemetry_status = "offline"
                 return HermesGatewayStatus(available=False, detail="timeout")
+            self._telemetry_ok += 1
+            self._telemetry_status = "online"
+            self._telemetry_latency = 42
             return HermesGatewayStatus(available=True, detail="ok")
 
     client = _RecoveringClient()
