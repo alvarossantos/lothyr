@@ -4,13 +4,16 @@ Desktop application for orchestrating local AI coding agents and model providers
 
 ## Project status
 
-**v1.0.0** — ciclo completo de estabilização da base do LOTHYR. Todas as PRs 002–025 mergadas na `main`, árvore limpa, `ruff` sem pendências, **568 testes passando**.
+**v1.1.0** — pós-release v1.0.0: paridade de estados vazios, telemetria
+mascarada do Hermes Gateway, isolamento de vault e acessibilidade, refinamento
+de contraste e regeneração de capturas offscreen. Todas as PRs 002–041 mergadas
+na `main`, árvore limpa, `ruff` sem pendências, **622 testes passando**.
 
-Detalhe por entrega: [`CHANGELOG.md`](CHANGELOG.md) (marcos até v1.0.0).
+Detalhe por entrega: [`CHANGELOG.md`](CHANGELOG.md) (marcos até v1.1.0).
 
 ## Desktop UI
 
-A `MainWindow` integra **8 páginas** de governança, conhecimento e provedores, acessíveis pela chrome bar:
+A `MainWindow` integra **12 páginas** de governança, conhecimento e provedores, acessíveis pela chrome bar:
 
 | View | Botão | Escopo |
 |------|-------|--------|
@@ -22,6 +25,10 @@ A `MainWindow` integra **8 páginas** de governança, conhecimento e provedores,
 | GatewayStatusView | `⟡` | Status do Hermes App Server Gateway com retry contador, estados online/offline/desabilitado |
 | ProvidersView | `🔌` | Listagem declarativa de provedores de modelo com credenciais mascaradas e discovery opt-in |
 | McpGovernanceView | `🔐` | Governança de servidores MCP: allowlist/denylist, revogar/reativar, fechar conexões |
+| PermissionCard | `🔐` | Cartão de permissão para aprovações de ações de agente, com aprovar/rejeitar e timeout automático |
+| MemoryGraphPanel | `🧠` | Grafo de notas do vault com layout circular para navegação visual |
+| BrowserPanel | `🌐` | Navegador integrado com barra de endereço para visualização de conteúdo |
+| TerminalPanel | `>_` | Terminal integrado para execução de comandos shell em background |
 
 Todas as views respeitam **opt-in/zero-rede no `init`**: o `HermesGatewayClient` começa com `enabled=False` e nunca chama `probe()` a menos que explicitamente habilitado. A navegação entre abas não dispara rede e limpa o estado da view anterior via `reset_state()`.
 
@@ -43,6 +50,7 @@ O Hermes roda como serviço/gateway próprio (`hermes-gateway.service`), fora do
 - `HermesGatewayConfig(enabled=False)` por padrão — zero rede sem opt-in explícito
 - `HermesGatewayClient.probe()` com timeout curto e sanitização de erros
 - `HermesGatewayClient.probe_with_retry()`: retry com backoff exponencial e contador de tentativas
+- `HermesGatewayClient.get_telemetry()`: snapshot de contadores agregados (total de probes, sucesso/falha, latência, retry_count_total) sem vazar URLs, credenciais ou payloads brutos
 - `GatewayStatusView` exibe estados sanitizados sem vazar URLs, cabeçalhos ou credenciais
 
 ## Providers e credenciais

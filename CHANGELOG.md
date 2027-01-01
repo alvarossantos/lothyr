@@ -1,5 +1,263 @@
 # Changelog — LOTHYR
 
+## [v1.1.0] — 2027-01-01
+
+Pós-release v1.0.0: paridade de estados vazios, telemetria mascarada do
+Hermes Gateway, isolamento de vault e acessibilidade, refinamento de
+contraste e regeneração de capturas offscreen.
+
+### HEAD: `b91c169` — Merge style/039-contrast-and-empty-states
+
+### Validação final
+- **Testes:** 622 passing, 0 failures, 0 skips
+- **Ruff:** All checks passed
+- **Branches:** apenas `main`
+- **Árvore:** limpa
+- **CI:** `.github/workflows/ci.yml` ativo (ruff + pytest + screenshot automation + secret scan)
+- **Tags:** `v1.1.0` publicada
+
+---
+
+## PR 039 — style/039-contrast-and-empty-states (`02fa089`)
+
+Refinamento de contraste e estados vazios.
+
+### Mudanças
+- Logo LOTHYR: cor de `border_strong` para `accent` (maior contraste)
+- Screenshots regenerados em `docs/screenshots/` com `QT_QPA_PLATFORM=offscreen`
+
+---
+
+## PR 038 — feat/038-vault-isolation-and-a11y (`aad2d13`)
+
+Isolamento de vault e acessibilidade na UI.
+
+### Mudanças
+- `KnowledgeView.open_note()`: valida isolamento do `vault_dir`, bloqueia
+  caminhos fora do diretório permitido (zero-vaza para XDG real)
+- `KnowledgeView.reset_state()`: limpa estado ao sair da aba
+- `MainWindow`: `setFocusPolicy(StrongFocus)` + `accessibleName`/
+  `accessibleDescription` nos botões da barra lateral
+- `MainWindow`: atalhos `Alt+1`..`Alt+N` para navegar entre views
+- `MainWindow`: ordem de tabulação sequencial (`setTabOrder`)
+
+### Novos testes (10)
+- `open_note` bloqueia caminhos fora do vault
+- `MemoryGraphPanel` usa `vault_dir` injetado, não XDG real
+- `TerminalPanel` aceita `cwd` isolado em `tmp_path`
+- `BrowserPanel` não faz chamadas de rede
+- Botões da sidebar têm `StrongFocus` e nomes acessíveis
+- Ordem de tabulação sequencial
+- Atalhos `Alt+1`..`Alt+N` registrados
+- `reset_state` preserva estado limpo na troca de abas
+- Zero rede na troca de abas (opt-in respeitado)
+
+---
+
+## PR 037 — feat/037-cross-panel-navigation (`83e2cc6`)
+
+Navegação cruzada entre telas do Figma.
+
+### Mudanças
+- `MemoryGraphPanel`: signal `note_selected(str)` + método `select_note()`
+- `PermissionCard`: signal `decision_recorded(str, str)` emitido em
+  approve/reject/timeout
+- `TerminalPanel`: signal `cwd_changed(Path)` + propriedade pública `cwd`
+- `KnowledgeView`: método `open_note(path)` para abrir nota específica
+- `ApprovalsView`: método `record_decision(action_id, decision)` para
+  histórico
+- `MainWindow`: conecta os 3 sinais aos handlers de navegação cruzada
+  * MemoryGraph → KnowledgeView (foca view e tenta abrir nota)
+  * PermissionCard → ApprovalsView (registra decisão no histórico)
+  * TerminalPanel → MainWindow (sincroniza cwd do workspace)
+
+### Novos testes (10)
+- MemoryGraphPanel emite `note_selected`
+- PermissionCard emite `decision_recorded`
+- ApprovalsView `record_decision` atualiza status
+- TerminalPanel emite `cwd_changed`
+- MainWindow: seleção de nó foca KnowledgeView
+- MainWindow: decisão de permissão reflete em ApprovalsView
+- MainWindow: mudança de cwd sincroniza workspace
+- Navegação cruzada não dispara chamadas de rede
+
+---
+
+## PR 036 — feat/036-wire-figma-panels-and-vault-isolation (`1f1c010`)
+
+Conectar painéis do Figma aos motores reais + isolamento de vault.
+
+### Mudanças
+- `PermissionCard`: conecta ao `ApprovalController` (aprovar/rejeitar via
+  `adapter.respond_approval()`) com fallback para callbacks diretos
+- `MemoryGraphPanel`: aceita `vault_dir` para isolamento em testes
+- `TerminalPanel`: aceita `cwd`, executa via `ShellWorker` em background
+- `MainWindow`: cria `ApprovalController`, passa `vault_dir`/`cwd` para
+  os painéis
+
+### Novos testes (8)
+- `ApprovalController`: registro e recuperação de adapters por `agent_id`
+- `ApprovalController.available_agents()`
+- `PermissionCard` fallback para callback direto sem controller
+- `MemoryGraphPanel` aceita `vault_dir`
+- `TerminalPanel` aceita `cwd`
+- `BrowserPanel.load_url()`
+- `MemoryGraphPanel` default `vault_dir=None`
+- `TerminalPanel` default `cwd=None`
+
+---
+
+## PR 035 — feat/035-figma-screens (`0b5fcdd`)
+
+Telas do Figma: cartão de permissão, grafo de memória, navegador e
+terminal.
+
+### Módulos criados
+- `src/lothyr_ai/ui/desktop/permission_card.py`: cartão de permissão com
+  aprovar/rejeitar, timeout automático
+- `src/lothyr_ai/ui/desktop/memory_graph.py`: grafo de notas do vault com
+  layout circular
+- `src/lothyr_ai/ui/desktop/browser_panel.py`: navegador integrado com
+  barra de endereço
+- `src/lothyr_ai/ui/desktop/terminal_panel.py`: terminal integrado com
+  histórico de comandos
+
+### Wiring na MainWindow
+- As 4 telas adicionadas ao `QStackedWidget` (12 views totais)
+- Botões na barra lateral nomeada
+- Teste de wiring atualizado para 12 views
+
+---
+
+## PR 034 — refactor/034-mainwindow-visual-polish (`3b15b49`)
+
+Barra lateral nomeada, contraste do logo e estado vazio do chat.
+
+### Mudanças
+- Substituir barra superior de 8 ícones por barra lateral nomeada
+  (vertical) com rótulos: Sessão atual, Histórico, Pesquisar,
+  Automações, Base de Conhecimento, Aprovações, Gateway, Provedores,
+  Governança MCP, Permissão, Memória, Navegador, Terminal
+- Melhorar contraste do logo LOTHYR (branco, negrito, 32px)
+- Adicionar estado vazio do chat com ícone, título e subtítulo
+- Mostrar/esconder estado vazio ao enviar/remover mensagens
+
+---
+
+## PR 033 — refactor/033-mainwindow-module-wiring (`b5f3af3`)
+
+Conectar módulos extraídos na MainWindow.
+
+### Mudanças
+- Substituir construção inline do compositor com `ChatComposer.build()`
+- Substituir construção inline da sidebar com `build_sidebar(self)`
+- Substituir construção inline do painel direito com
+  `build_right_panel(self)`
+- Delegar `_send_message`, `_on_prompt_changed`,
+  `_populate_slash_completions`, `_populate_at_completions`,
+  `_apply_completion_item`, `_run_shell_command`,
+  `_on_shell_output_ready`, `_on_sources_ready`, `_on_delta`,
+  `_on_finished`, `_on_cancelled`, `_on_failed`, `_cancel_turn`,
+  `_copy_raw_text`, `_insert_message_bubble`, `_clear_message_bubbles`
+  para `ChatComposer`
+- Preservar isolamento `vault_dir`/`tmp_path` e comportamento
+  opt-in/zero-rede
+
+---
+
+## PR 032 — refactor/032-mainwindow-modularization-and-ui (`872fe4f`)
+
+Extrair diálogos, compositor e painéis do `main_window.py`.
+
+### Módulos criados
+- `dialogs.py`: `ModelPickerPopup`, `ProjectPickerDialog`,
+  `SearchSessionsDialog`, `CreateAutomationDialog`
+- `compositor.py`: `ChatComposer` com prompt handling, send/cancel,
+  shell command, renderização de bolhas de mensagem
+- `panels.py`: `build_sidebar()` e `build_right_panel()` helpers
+
+---
+
+## PR 031 — fix/031-approvals-and-agents (`4b9a6a8`)
+
+Conectar aprovações da UI aos adapters de agente via `ApprovalController`.
+
+### Mudanças
+- `ApprovalController`: media decisões de aprovação entre `ApprovalsView`
+  e adapters de agente (Codex/OpenCode/Antigravity) via
+  `respond_approval()`
+- `ApprovalsView`: aceita `approval_controller` + `default_agent_id`;
+  chama `adapter.respond_approval()` primeiro, cai de volta para
+  `QuietBridge` CLI
+
+### Novos testes (7)
+- Adapter `respond_approval` exposto com signature correta
+- `ApprovalResponse` tipado
+- Sanitização de decisão
+- Todos os adapters têm `approval_handling` capability
+
+---
+
+## PR 030 — refactor/030-mainwindow-modularization-and-ui (`d2e3574`)
+
+Extrair `MessageBubble` para módulo próprio.
+
+### Mudanças
+- Extrair classe `MessageBubble` de `main_window.py` para
+  `message_bubble.py`
+- Atualizar imports para usar o novo módulo
+- Sem mudanças comportamentais; pura organização de código
+
+---
+
+## PR 029 — fix/029-approvals-and-agent-wiring (`9173838`)
+
+Sessão do agente mantida viva entre turnos + `cwd` passado para
+`open_agent_session`.
+
+### Mudanças
+- `TurnWorker`: aceita parâmetro `cwd` e passa para `open_agent_session`
+- `TurnWorker`: mantém `ConnectedAgentSession` vivo entre turnos via
+  `self._connected`
+- `TurnWorker`: adiciona `update_query()` para reusar worker em novas
+  queries
+- `TurnWorker`: substitui `len(prompt)/160` por estimativa real de
+  tokens
+- `TurnWorker`: adiciona `ShellWorker` para execução de shell em
+  background
+- `MainWindow`: passa `self._workspace_dir` como `cwd` para `TurnWorker`
+- `MainWindow`: passa `reasoning=self._current_reasoning` para
+  `TurnWorker`
+- `MainWindow`: persiste `ConnectedAgentSession` entre mensagens via
+  `_connected_session`
+- `MainWindow`: move execução de comando shell para `ShellWorker`
+  thread
+- `MainWindow`: persiste sessão do worker via `_persist_worker_session`
+  no finish
+
+---
+
+## PR 028 — fix/028-session-and-cwd (`5d843f1`)
+
+Mesmo escopo da PR 029 (consolidado).
+
+---
+
+## PR 027 — fix/027-deps-and-ci (`e4ff2a9`)
+
+Dependências, CI e arquivos base.
+
+### Mudanças
+- `pyproject.toml`: adicionar `textual>=0.80` e `rich>=13.0` às
+  dependências principais
+- `.github/workflows/ci.yml`: remover `PIP_NO_INDEX`/`PIP_NO_BUILD_ISOLATION`
+  do `env`, remover `|| true` que mascarava falha de download, corrigir
+  `TypeError` do `rglob` com `list(...) + list(...)`
+- `LICENSE`: adicionar licença MIT na raiz
+- `AGENTS.md`: adicionar padrão de Issues/PRs do repositório
+
+---
+
 ## [v1.0.0] — 2026-12-31
 
 Ciclo completo de estabilização da base do LOTHYR. Todas as PRs 002–025 mergadas na `main`, árvore limpa, `ruff` sem pendências.
