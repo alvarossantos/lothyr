@@ -201,7 +201,7 @@ def build_stylesheet(p: DesktopPalette) -> str:
     }}
 
     QLabel#opencodeWordmark {{
-        color: {p.border_strong};
+        color: {p.accent};
         font-size: 56px;
         font-weight: 800;
         letter-spacing: 8px;
