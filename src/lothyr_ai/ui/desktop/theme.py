@@ -143,6 +143,7 @@ def build_stylesheet(p: DesktopPalette) -> str:
         color: {p.fg};
         font-family: "Inter", "Cantarell", "Noto Sans", sans-serif;
         font-size: 13px;
+        border: none;
     }}
 
     QFrame#chromeBar {{
@@ -151,7 +152,7 @@ def build_stylesheet(p: DesktopPalette) -> str:
     }}
 
     QFrame#sidebar, QFrame#rightPanel {{
-        background-color: {p.surface};
+        background-color: {p.surface_alt};
         border: 1px solid {p.border};
         border-radius: 10px;
     }}
@@ -167,6 +168,20 @@ def build_stylesheet(p: DesktopPalette) -> str:
     }}
 
     QFrame#composer:focus-within {{
+        border-color: {p.border_strong};
+    }}
+
+    /* Quick action buttons no empty state */
+    QPushButton#quickActionBtn {{
+        background-color: {p.surface_alt};
+        border: 1px solid {p.border};
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-size: 12px;
+        color: {p.fg};
+    }}
+    QPushButton#quickActionBtn:hover {{
+        background-color: {p.surface};
         border-color: {p.border_strong};
     }}
 
@@ -400,13 +415,43 @@ def build_stylesheet(p: DesktopPalette) -> str:
         background-color: transparent;
         border: 1px solid transparent;
         text-align: left;
-        padding: 6px 8px;
+        padding: 8px 10px;
         border-radius: 7px;
         color: {p.fg};
+        font-size: 12px;
     }}
 
     QPushButton#navBtn:hover {{
         background-color: {p.surface_alt};
+    }}
+
+    QPushButton#navBtn:checked {{
+        background-color: {p.surface};
+        border-color: {p.accent};
+        color: {p.accent};
+        font-weight: 600;
+    }}
+
+    QListWidget#sidebarList {{
+        background-color: transparent;
+        border: none;
+        outline: none;
+    }}
+
+    QListWidget#sidebarList::item {{
+        padding: 6px 8px;
+        border-radius: 5px;
+        color: {p.fg};
+    }}
+
+    QListWidget#sidebarList::item:hover {{
+        background-color: {p.surface_alt};
+    }}
+
+    QListWidget#sidebarList::item:selected {{
+        background-color: {p.surface};
+        border: 1px solid {p.accent};
+        color: {p.accent};
     }}
 
     QPushButton#quickActionRow {{

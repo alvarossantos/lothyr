@@ -254,6 +254,7 @@ class LothyrMainWindow(QMainWindow):
     _MODELS = tuple(spec.id for spec in MODEL_CATALOG)
     _VIEW_WORKSPACE = 0
     _VIEW_HISTORY = 1
+    _VIEW_SEARCH = 1  # Reutiliza histórico como busca por enquanto
     _VIEW_AUTOMATIONS = 2
     _VIEW_KNOWLEDGE = 3
     _VIEW_APPROVALS = 4
@@ -402,6 +403,12 @@ class LothyrMainWindow(QMainWindow):
             self._mcp_governance, palette=self._palette
         )
         self._main_stack.addWidget(self._mcp_governance_view)
+
+        # Listas para _populate_sidebar_status (usadas na sidebar antiga)
+        self._agents_list = QListWidget()
+        self._agents_list.setMaximumHeight(72)
+        self._providers_list = QListWidget()
+        self._providers_list.setMaximumHeight(96)
 
         # Telas do Figma (PR 035)
         self._permission_card = PermissionCard(
@@ -829,8 +836,8 @@ class LothyrMainWindow(QMainWindow):
         host_layout.addStretch(1)
 
         self._messages_col = QWidget()
-        self._messages_col.setMaximumWidth(780)
-        self._messages_col.setMinimumWidth(360)
+        self._messages_col.setMaximumWidth(960)
+        self._messages_col.setMinimumWidth(400)
         self._messages_col.setStyleSheet("background: transparent;")
         self._messages_layout = QVBoxLayout(self._messages_col)
         self._messages_layout.setContentsMargins(0, 0, 0, 0)
@@ -841,18 +848,55 @@ class LothyrMainWindow(QMainWindow):
         self._empty_state.setStyleSheet("background: transparent;")
         empty_layout = QVBoxLayout(self._empty_state)
         empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_icon = QLabel("◌", objectName="emptyIcon")
+        empty_layout.setContentsMargins(40, 40, 40, 40)
+        empty_layout.setSpacing(16)
+
+        empty_icon = QLabel("◷", objectName="emptyIcon")
         empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_icon.setStyleSheet("font-size: 48px; color: #6b7280;")
+        empty_icon.setStyleSheet("font-size: 56px; color: #6b7280;")
         empty_layout.addWidget(empty_icon)
+
         empty_title = QLabel("Comece uma nova conversa", objectName="emptyTitle")
         empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_title.setStyleSheet("font-size: 18px; font-weight: 600; color: #f8fafc; margin-top: 12px;")
+        empty_title.setStyleSheet("font-size: 20px; font-weight: 600; color: #f8fafc;")
         empty_layout.addWidget(empty_title)
+
         empty_sub = QLabel("Escreva algo abaixo ou use @ para contexto do vault.", objectName="emptySub")
         empty_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_sub.setStyleSheet("font-size: 13px; color: #9ca3af; margin-bottom: 24px;")
+        empty_sub.setStyleSheet("font-size: 13px; color: #9ca3af;")
         empty_layout.addWidget(empty_sub)
+
+        # Ações rápidas (atalhos)
+        actions_row = QHBoxLayout()
+        actions_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        actions_row.setSpacing(12)
+
+        def _mk_action(label: str, shortcut: str, handler) -> QPushButton:
+            btn = QPushButton(f"{label}  {shortcut}", objectName="quickActionBtn")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(f"""
+                QPushButton#quickActionBtn {{
+                    background: {self._palette.surface_alt};
+                    border: 1px solid {self._palette.border};
+                    border-radius: 8px;
+                    padding: 8px 16px;
+                    font-size: 12px;
+                    color: {self._palette.fg};
+                }}
+                QPushButton#quickActionBtn:hover {{
+                    background: {self._palette.surface};
+                    border-color: {self._palette.border_strong};
+                }}
+            """)
+            btn.clicked.connect(handler)
+            return btn
+
+        actions_row.addWidget(_mk_action("Nova sessão", "Ctrl+N", self._new_session))
+        actions_row.addWidget(_mk_action("Abrir pasta", "Ctrl+O", self._open_project_picker))
+        actions_row.addWidget(_mk_action("Ver terminal", "Ctrl+Alt+T", lambda: self._show_terminal_view()))
+
+        empty_layout.addLayout(actions_row)
+        empty_layout.addStretch(1)
         self._messages_layout.addWidget(self._empty_state)
         self._messages_layout.addStretch(1)
 
@@ -952,24 +996,29 @@ class LothyrMainWindow(QMainWindow):
             current = self._main_stack.currentWidget()
             if current is not None:
                 self._fade_in_widget(current)
+
+        # Mapeia view_idx para botões de navegação (novo layout da sidebar)
         nav_map = {
-            self._nav_buttons.get("Sessão atual"): view_idx == self._VIEW_WORKSPACE,
-            self._nav_buttons.get("Histórico"): view_idx == self._VIEW_HISTORY,
-            self._nav_buttons.get("Automações"): view_idx == self._VIEW_AUTOMATIONS,
-            self._nav_buttons.get("Base de Conhecimento"): view_idx == self._VIEW_KNOWLEDGE,
-            self._nav_buttons.get("Aprovações"): view_idx == self._VIEW_APPROVALS,
-            self._nav_buttons.get("Gateway"): view_idx == self._VIEW_GATEWAY,
-            self._nav_buttons.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
-            self._nav_buttons.get("Governança MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
-            self._nav_buttons.get("Permissão"): view_idx == self._VIEW_PERMISSION,
-            self._nav_buttons.get("Memória"): view_idx == self._VIEW_MEMORY_GRAPH,
-            self._nav_buttons.get("Navegador"): view_idx == self._VIEW_BROWSER,
-            self._nav_buttons.get("Terminal"): view_idx == self._VIEW_TERMINAL,
+            getattr(self, "_nav_sessions_btn", None): view_idx == self._VIEW_WORKSPACE,
+            getattr(self, "_nav_history_btn", None): view_idx == self._VIEW_HISTORY,
+            getattr(self, "_nav_search_btn", None): view_idx == self._VIEW_SEARCH,
+            getattr(self, "_nav_automations_btn", None): view_idx == self._VIEW_AUTOMATIONS,
+            getattr(self, "_nav_knowledge_btn", None): view_idx == self._VIEW_KNOWLEDGE,
+            getattr(self, "_nav_approvals_btn", None): view_idx == self._VIEW_APPROVALS,
+            getattr(self, "_nav_gateway_btn", None): view_idx == self._VIEW_GATEWAY,
+            getattr(self, "_nav_providers_btn", None): view_idx == self._VIEW_PROVIDERS,
+            getattr(self, "_nav_mcp_btn", None): view_idx == self._VIEW_MCP_GOVERNANCE,
+            getattr(self, "_nav_permission_btn", None): view_idx == self._VIEW_PERMISSION,
+            getattr(self, "_nav_memory_btn", None): view_idx == self._VIEW_MEMORY_GRAPH,
+            getattr(self, "_nav_browser_btn", None): view_idx == self._VIEW_BROWSER,
+            getattr(self, "_nav_terminal_btn", None): view_idx == self._VIEW_TERMINAL,
         }
         for btn, active in nav_map.items():
-            btn.setProperty("active", active)
-            btn.style().unpolish(btn)
-            btn.style().polish(btn)
+            if btn is not None:
+                btn.setCheckable(True)
+                btn.setChecked(active)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
 
     def _show_workspace_view(self) -> None:
         self._set_nav_active(self._VIEW_WORKSPACE)
