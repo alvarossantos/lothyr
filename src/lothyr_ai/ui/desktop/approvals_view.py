@@ -11,6 +11,7 @@ Integra-se ao QuietBridge (opcional) para aprovar/rejeitar comandos.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -28,23 +29,40 @@ from lothyr_ai.context.quiet_bridge import (
     QuietBridge,
     QuietUnavailableError,
 )
+from lothyr_ai.core.agent import ApprovalDecision
 from lothyr_ai.ui.desktop.animations import fade_in_widget
 from lothyr_ai.ui.desktop.state_view import StateView
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
 
+if True:
+    from lothyr_ai.orchestration.approval_controller import ApprovalController
+
 
 class ApprovalsView(QWidget):
-    """Painel de aprovações pendentes do servidor Hermes Gateway."""
+    """Painel de aprovações pendentes do servidor Hermes Gateway.
+
+    Exibe solicitações de aprovação pendentes com estados:
+    - vazio: nenhuma aprovação pendente
+    - carregando: enquanto verifica aprovações
+    - erro: falha na consulta (mensagem sanitizada)
+
+    Integra-se ao QuietBridge (opcional) e ao ApprovalController para
+    aprovar/rejeitar comandos via adapter do agente.
+    """
 
     def __init__(
         self,
         bridge: QuietBridge | None = None,
         *,
+        approval_controller: ApprovalController | None = None,
+        default_agent_id: Any = None,
         palette: Any | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._bridge = bridge or QuietBridge()
+        self._approval_controller = approval_controller
+        self._default_agent_id = default_agent_id
         self._palette = palette or resolve_desktop_palette()
 
         self._build_ui()
@@ -211,7 +229,38 @@ class ApprovalsView(QWidget):
         self._send_decision(request_id, "deny")
 
     def _send_decision(self, request_id: str, decision: str) -> None:
-        """Envia decisão de aprovação via QuietBridge."""
+        """Envia decisão de aprovação via ApprovalController ou QuietBridge.
+
+        Tenta primeiro o ApprovalController (que chama adapter.respond_approval
+        para o agente correto). Se não houver controller, cai de volta no
+        QuietBridge CLI como fallback.
+        """
+        lothyr_decision = (
+            ApprovalDecision.APPROVED if decision == "approve" else ApprovalDecision.REJECTED
+        )
+
+        if self._approval_controller is not None and self._default_agent_id is not None:
+            try:
+                import asyncio
+
+                asyncio.run(
+                    self._approval_controller.respond_approval(
+                        request_id=UUID(request_id),
+                        agent_id=self._default_agent_id,
+                        decision=lothyr_decision,
+                    )
+                )
+                self._status_lbl.setText(
+                    f"Decisão '{decision}' enviada para {request_id} (adapter)."
+                )
+                self._refresh()
+                return
+            except Exception:  # noqa: BLE001 - erro de rede/protocolo/adapter
+                self._status_lbl.setText(
+                    "Erro ao enviar decisão via adapter. Tentando bridge..."
+                )
+
+        # Fallback: QuietBridge CLI
         try:
             self._bridge.run(
                 "approvals/respond",
