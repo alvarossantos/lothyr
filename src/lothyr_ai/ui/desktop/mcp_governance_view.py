@@ -123,6 +123,16 @@ class McpGovernanceView(QWidget):
         """Recarrega a lista de servidores MCP."""
         self._refresh()
 
+    def reset_state(self) -> None:
+        """Limpa o estado da view quando sai da aba.
+
+        Remove todos os itens da lista, esconde mensagens de estado e
+        limpa o status, evitando vazamento de informações entre abas.
+        """
+        self._servers_list.clear()
+        self._empty_state.hide()
+        self._status_lbl.setText("")
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

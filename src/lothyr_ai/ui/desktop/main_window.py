@@ -1451,8 +1451,14 @@ class LothyrMainWindow(QMainWindow):
 
     def _set_nav_active(self, view_idx: int) -> None:
         changed = self._main_stack.currentIndex() != view_idx
+        old_idx = self._main_stack.currentIndex()
         self._main_stack.setCurrentIndex(view_idx)
         if changed:
+            # Limpa o estado da view que está saindo para evitar vazamento
+            # de informações entre abas.
+            old_widget = self._main_stack.widget(old_idx)
+            if old_widget is not None and hasattr(old_widget, "reset_state"):
+                old_widget.reset_state()
             current = self._main_stack.currentWidget()
             if current is not None:
                 self._fade_in_widget(current)

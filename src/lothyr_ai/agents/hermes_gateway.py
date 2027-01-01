@@ -13,6 +13,7 @@ explicitamente solicitado.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -69,6 +70,10 @@ class HermesGatewayStatus:
     """Payload decodificado, apenas quando ``available`` for True e o corpo
     estiver bem formado."""
 
+    retry_count: int = 0
+    """Número de tentativas de retry acumuladas. Zero quando não houve
+    falha ou quando o cliente está desabilitado."""
+
 
 class HermesGatewayError(Exception):
     """Erro base do bridge Hermes Gateway."""
@@ -121,6 +126,56 @@ class HermesGatewayClient:
             )
 
         return self.call_gateway("health")
+
+    def probe_with_retry(
+        self,
+        max_retries: int = 3,
+        base_delay_s: float = 0.5,
+    ) -> HermesGatewayStatus:
+        """Consulta o healthcheck com retry e backoff exponencial.
+
+        Se ``enabled`` for False, retorna indisponível sem tentar rede.
+        Em caso de falha, aguarda ``base_delay_s * 2^attempt`` segundos
+        antes da próxima tentativa, até ``max_retries``.
+
+        O campo ``retry_count`` do resultado indica quantas tentativas
+        foram necessárias (0 se não houve falha).
+        """
+        if not self.config.enabled:
+            return HermesGatewayStatus(
+                available=False,
+                detail="gateway desabilitado (opt-in)",
+                retry_count=0,
+            )
+
+        last_status: HermesGatewayStatus | None = None
+        for attempt in range(max_retries + 1):
+            status = self.call_gateway("health")
+            last_status = status
+            if status.available:
+                return HermesGatewayStatus(
+                    available=True,
+                    detail=status.detail,
+                    payload=status.payload,
+                    retry_count=attempt,
+                )
+            if attempt < max_retries:
+                delay = base_delay_s * (2**attempt)
+                time.sleep(delay)
+
+        # Todas as tentativas falharam; retorna o último status com o
+        # contador de retry completo.
+        if last_status is not None:
+            return HermesGatewayStatus(
+                available=False,
+                detail=last_status.detail or "gateway indisponível",
+                retry_count=max_retries + 1,
+            )
+        return HermesGatewayStatus(
+            available=False,
+            detail="gateway indisponível",
+            retry_count=max_retries + 1,
+        )
 
     def call_gateway(
         self,

@@ -239,3 +239,161 @@ def test_main_window_no_network_on_init_or_tab_switch(app, tmp_path: Path) -> No
 
     assert calls["n"] == calls_before
     assert win._gateway_status_view.retry_count() == 0
+
+
+# ------------------------------------------------------------------
+# Gateway com erro transitório + troca de aba
+# ------------------------------------------------------------------
+
+
+def test_gateway_transient_error_with_tab_switch(app, tmp_path: Path) -> None:
+    """Falha transitória do gateway acumula retry; troca de aba reseta
+    estado visual; sucesso após retry reseta contador."""
+    win = _make_window(tmp_path)
+
+    client = _FailingThenOkClient(fail_count=2)
+    win._gateway_client = client
+
+    from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
+    new_view = GatewayStatusView(client, palette=win._palette)
+    win._main_stack.removeWidget(win._gateway_status_view)
+    win._main_stack.insertWidget(3, new_view)  # _VIEW_GATEWAY
+    win._gateway_status_view = new_view
+
+    # __init__ já chama _refresh() uma vez (falha)
+    assert win._gateway_status_view.retry_count() == 1
+
+    # Segunda falha via navegação para a aba do gateway
+    win._show_gateway_view()
+    assert win._gateway_status_view.retry_count() == 2
+
+    # Terceira chamada: sucesso -> reseta contador e mostra Online
+    win._show_gateway_view()
+    assert win._gateway_status_view.retry_count() == 0
+    assert win._gateway_status_view._status_text.text() == "Online"
+
+    # Sai da aba do gateway e volta: estado online preservado
+    win._show_knowledge_view()
+    win._show_gateway_view()
+    assert win._gateway_status_view.retry_count() == 0
+    assert win._gateway_status_view._status_text.text() == "Online"
+
+
+# ------------------------------------------------------------------
+# ProvidersView: limpeza de estado ao trocar de aba
+# ------------------------------------------------------------------
+
+
+def test_providers_view_reset_state_on_tab_switch(app, tmp_path: Path) -> None:
+    """ProvidersView limpa seu estado ao sair da aba."""
+    win = _make_window(tmp_path)
+
+    # Preenche a lista de provedores
+    win._show_providers_view()
+    assert win._providers_view._providers_list.count() == 3
+    assert win._providers_view._empty_state.isHidden()
+
+    # Sai da aba: estado deve ser resetado
+    win._show_knowledge_view()
+    win._show_gateway_view()
+
+    # A view de providers foi resetada (lista vazia, estado escondido)
+    assert win._providers_view._providers_list.count() == 0
+    assert win._providers_view._empty_state.isHidden()
+    assert win._providers_view._status_lbl.text() == ""
+
+    # Volta para providers: re-popula normalmente
+    win._show_providers_view()
+    assert win._providers_view._providers_list.count() == 3
+
+
+# ------------------------------------------------------------------
+# McpGovernanceView: limpeza de estado ao trocar de aba
+# ------------------------------------------------------------------
+
+
+def test_mcp_governance_view_reset_state_on_tab_switch(
+    app, tmp_path: Path
+) -> None:
+    """McpGovernanceView limpa seu estado ao sair da aba."""
+    win = _make_window(tmp_path)
+
+    # Preenche a lista de servidores MCP
+    win._show_mcp_governance_view()
+    assert win._mcp_governance_view._servers_list.count() == 0
+
+    # Adiciona um servidor via governance direto para testar listagem
+    win._mcp_governance.add_to_allowlist("s1")
+    win._mcp_governance.register_server(
+        __import__("lothyr_ai.mcp.governance", fromlist=["MCPServerConfig"]).MCPServerConfig(
+            name="s1", command="mcp-server"
+        )
+    )
+    win._mcp_governance_view.refresh()
+    assert win._mcp_governance_view._servers_list.count() == 1
+
+    # Sai da aba: estado deve ser resetado
+    win._show_knowledge_view()
+    win._show_gateway_view()
+
+    assert win._mcp_governance_view._servers_list.count() == 0
+    assert win._mcp_governance_view._empty_state.isHidden()
+    assert win._mcp_governance_view._status_lbl.text() == ""
+
+    # Volta para MCP: re-popula normalmente
+    win._show_mcp_governance_view()
+    assert win._mcp_governance_view._servers_list.count() == 1
+
+
+# ------------------------------------------------------------------
+# ProvidersView: discovery_enabled=False por padrão, sem rede
+# ------------------------------------------------------------------
+
+
+def test_providers_view_discovery_disabled_by_default(
+    app, tmp_path: Path
+) -> None:
+    """ProvidersView não faz descoberta automática; discovery_enabled=False."""
+    win = _make_window(tmp_path)
+
+    win._show_providers_view()
+    assert win._providers_view._providers_list.count() == 3
+
+    # Nenhum provider deve ter discovery_enabled=True
+    for i in range(win._providers_view._providers_list.count()):
+        item = win._providers_view._providers_list.item(i)
+        assert "descoberta" not in item.text()
+
+    # Status mostra 0 com descoberta habilitada
+    assert "0 com descoberta habilitada" in win._providers_view._status_lbl.text()
+
+
+# ------------------------------------------------------------------
+# McpGovernanceView: allowlist/denylist na UI
+# ------------------------------------------------------------------
+
+
+def test_mcp_governance_view_allow_deny_ui(app, tmp_path: Path) -> None:
+    """McpGovernanceView mostra allow/deny e conexão ativa corretamente."""
+    win = _make_window(tmp_path)
+
+    gov = win._mcp_governance
+    gov.add_to_allowlist("s1")
+    gov.add_to_allowlist("s2")
+    gov.register_server(__import__("lothyr_ai.mcp.governance", fromlist=["MCPServerConfig"]).MCPServerConfig(name="s1", command="mcp-s1"))
+    gov.register_server(__import__("lothyr_ai.mcp.governance", fromlist=["MCPServerConfig"]).MCPServerConfig(name="s2", command="mcp-s2"))
+    gov.mark_connection_active("s1")
+    gov.add_to_denylist("s2")
+
+    win._show_mcp_governance_view()
+    win._mcp_governance_view.refresh()
+    assert win._mcp_governance_view._servers_list.count() == 2
+
+    item0 = win._mcp_governance_view._servers_list.item(0)
+    assert "s1" in item0.text()
+    assert "allowed" in item0.text()
+    assert "connected" in item0.text()
+
+    item1 = win._mcp_governance_view._servers_list.item(1)
+    assert "s2" in item1.text()
+    assert "denied" in item1.text()
