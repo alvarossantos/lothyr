@@ -2,11 +2,15 @@
 
 Exibe notas como nós e conexões entre elas como arestas, permitindo
 navegação visual pelo conhecimento armazenado no vault XDG.
+
+O ``vault_dir`` pode ser injetado para isolamento em testes (tmp_path),
+evitando dependência do XDG real do usuário.
 """
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
@@ -24,10 +28,12 @@ class MemoryGraphWidget(QFrame):
         self,
         *,
         palette: Any = None,
+        vault_dir: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._palette = palette or resolve_desktop_palette()
+        self._vault_dir = vault_dir
         self._nodes: list[dict[str, Any]] = []
         self._edges: list[tuple[str, str]] = []
         self.setMinimumSize(400, 300)
@@ -39,7 +45,7 @@ class MemoryGraphWidget(QFrame):
 
     def _reload(self) -> None:
         try:
-            with open_knowledge_runtime() as runtime:
+            with open_knowledge_runtime(vault_path=self._vault_dir) as runtime:
                 notes = runtime.store.list_notes()
         except OSError:
             notes = []
@@ -103,16 +109,22 @@ class MemoryGraphWidget(QFrame):
 
 
 class MemoryGraphPanel(QWidget):
-    """Painel contendo o grafo de memória com título e controles."""
+    """Painel contendo o grafo de memória com título e controles.
+
+    O ``vault_dir`` é passado para o ``MemoryGraphWidget`` para isolamento
+    em testes (tmp_path), evitando dependência do XDG real do usuário.
+    """
 
     def __init__(
         self,
         *,
         palette: Any = None,
+        vault_dir: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._palette = palette or resolve_desktop_palette()
+        self._vault_dir = vault_dir
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -132,7 +144,9 @@ class MemoryGraphPanel(QWidget):
         header.addWidget(refresh_btn)
         layout.addLayout(header)
 
-        self._graph = MemoryGraphWidget(palette=self._palette)
+        self._graph = MemoryGraphWidget(
+            palette=self._palette, vault_dir=self._vault_dir
+        )
         layout.addWidget(self._graph, stretch=1)
 
         sub = QLabel(
