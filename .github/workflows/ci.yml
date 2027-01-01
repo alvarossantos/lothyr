@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  # Não acessar rede externa durante os testes
+  PIP_NO_INDEX: "1"
+  PIP_NO_BUILD_ISOLATION: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt 2>/dev/null || true
+          pip install pytest ruff PySide6 2>/dev/null || true
+
+      - name: Run ruff
+        run: ruff check src/ tests/ scripts/
+
+      - name: Run pytest
+        run: QT_QPA_PLATFORM=offscreen python -m pytest -q tests/
+
+      - name: Run screenshot automation (offscreen)
+        run: QT_QPA_PLATFORM=offscreen python scripts/capture_ui_screenshots.py
+
+      - name: Validate screenshot integrity
+        run: |
+          python - <<'EOF'
+          from pathlib import Path
+          import sys
+          out_dir = Path("docs/screenshots")
+          expected = {
+              "knowledge_view.png",
+              "approvals_view.png",
+              "gateway_status_view.png",
+              "providers_view.png",
+              "mcp_governance_view.png",
+          }
+          found = {p.name for p in out_dir.glob("*.png")}
+          missing = expected - found
+          if missing:
+              print(f"Missing screenshots: {missing}", file=sys.stderr)
+              sys.exit(1)
+          for png in out_dir.glob("*.png"):
+              size = png.stat().st_size
+              if size < 1000:
+                  print(f"{png.name} too small ({size} bytes)", file=sys.stderr)
+                  sys.exit(1)
+          print(f"All {len(found)} screenshots valid.")
+          EOF
+
+      - name: Verify no network calls in tests
+        run: |
+          python - <<'EOF'
+          import re
+          from pathlib import Path
+          # Se any URL externa aparecer em testes ou scripts, falhar
+          url_pattern = re.compile(r"https?://[^\s'\"<>]+")
+          secrets_pattern = re.compile(r"(api[_-]?key|secret|token|password)\s*[:=]\s*[^\s]+", re.IGNORECASE)
+          bad = []
+          for f in Path("tests").rglob("*.py") + Path("scripts").rglob("*.py"):
+              content = f.read_text()
+              for m in url_pattern.finditer(content):
+                  url = m.group(0)
+                  if "localhost" not in url and "127.0.0.1" not in url:
+                      bad.append((f, url))
+              for m in secrets_pattern.finditer(content):
+                  bad.append((f, m.group(0)[:50]))
+          if bad:
+              print("Potential network calls or secrets found:", file=sys.stderr)
+              for f, v in bad:
+                  print(f"  {f}: {v}", file=sys.stderr)
+              sys.exit(1)
+          print("No network calls or secrets in tests/scripts.")
+          EOF
