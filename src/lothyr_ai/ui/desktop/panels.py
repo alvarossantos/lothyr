@@ -39,36 +39,6 @@ def build_sidebar(window) -> QFrame:
     brand_row.addWidget(hide_left)
     layout.addLayout(brand_row)
 
-    # -------- WORKSPACE --------
-    layout.addWidget(QLabel("WORKSPACE", objectName="sectionTitle"))
-
-    def _add_nav(label: str, handler, tooltip: str = ""):
-        btn = QPushButton(label, objectName="navBtn")
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.clicked.connect(handler)
-        if tooltip:
-            btn.setToolTip(tooltip)
-        layout.addWidget(btn)
-        return btn
-
-    window._nav_sessions_btn = _add_nav("Sessão atual", lambda: window._set_nav_active(0), "Workspace (Ctrl+1)")
-    window._nav_history_btn = _add_nav("Histórico", lambda: window._set_nav_active(1), "Histórico (Ctrl+2)")
-    window._nav_search_btn = _add_nav("Pesquisar", lambda: window._set_nav_active(2), "Pesquisar (Ctrl+3)")
-    window._nav_automations_btn = _add_nav("Automações", lambda: window._set_nav_active(3), "Automações (Ctrl+4)")
-
-    # -------- FERRAMENTAS --------
-    layout.addWidget(QLabel("FERRAMENTAS", objectName="sectionTitle"))
-
-    window._nav_knowledge_btn = _add_nav("Conhecimento", window._show_knowledge_view, "Base de Conhecimento (Ctrl+5)")
-    window._nav_approvals_btn = _add_nav("Aprovações", window._show_approvals_view, "Aprovações (Ctrl+6)")
-    window._nav_gateway_btn = _add_nav("Gateway", window._show_gateway_view, "Hermes Gateway (Ctrl+7)")
-    window._nav_providers_btn = _add_nav("Provedores", window._show_providers_view, "Provedores (Ctrl+8)")
-    window._nav_mcp_btn = _add_nav("Gov. MCP", window._show_mcp_governance_view, "Governança MCP (Ctrl+9)")
-    window._nav_permission_btn = _add_nav("Permissão", window._show_permission_view, "Permissão (Ctrl+0)")
-    window._nav_memory_btn = _add_nav("Memória", window._show_memory_graph_view, "Grafo de Memória")
-    window._nav_browser_btn = _add_nav("Navegador", window._show_browser_view, "Navegador")
-    window._nav_terminal_btn = _add_nav("Terminal", window._show_terminal_view, "Terminal")
-
     # -------- SESSÕES --------
     layout.addWidget(QLabel("SESSÕES", objectName="sectionTitle"))
 

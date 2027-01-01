@@ -538,17 +538,6 @@ class LothyrMainWindow(QMainWindow):
         self._center_area = self._build_center_area()
         self._right_panel = build_right_panel(self)
 
-        # Unifica a API de navegação esperada por testes/a11y: _nav_buttons
-        # mapeia rótulo -> botão de nav da sidebar nova.
-        self._nav_buttons = {}
-        for child in self._left_panel.findChildren(QPushButton):
-            if child.objectName() != "navBtn":
-                continue
-            label = child.text()
-            child.setAccessibleName(label)
-            child.setAccessibleDescription(child.toolTip() or label)
-            self._nav_buttons[label] = child
-
         layout.addWidget(self._left_panel)
         layout.addWidget(self._center_area, stretch=1)
         layout.addWidget(self._right_panel)
@@ -753,6 +742,40 @@ class LothyrMainWindow(QMainWindow):
         self._show_left_btn.setToolTip("Mostrar barra lateral (Ctrl+B)")
         self._show_left_btn.clicked.connect(self._toggle_left_panel)
         layout.addWidget(self._show_left_btn)
+
+        # Barra de navegação horizontal (botões de view)
+        nav_row = QHBoxLayout()
+        nav_row.setContentsMargins(0, 0, 0, 0)
+        nav_row.setSpacing(4)
+        nav_items = [
+            ("Sessão atual", self._show_workspace_view, "Workspace (Ctrl+1)"),
+            ("Histórico", self._show_history_page, "Histórico (Ctrl+2)"),
+            ("Pesquisar", self._open_search_dialog, "Pesquisar (Ctrl+3)"),
+            ("Automações", self._show_automations_page, "Automações (Ctrl+4)"),
+            ("Conhecimento", self._show_knowledge_view, "Base de Conhecimento (Ctrl+5)"),
+            ("Aprovações", self._show_approvals_view, "Aprovações (Ctrl+6)"),
+            ("Gateway", self._show_gateway_view, "Hermes Gateway (Ctrl+7)"),
+            ("Provedores", self._show_providers_view, "Provedores (Ctrl+8)"),
+            ("Gov. MCP", self._show_mcp_governance_view, "Governança MCP (Ctrl+9)"),
+            ("Permissão", self._show_permission_view, "Permissão (Ctrl+0)"),
+            ("Memória", self._show_memory_graph_view, "Grafo de Memória"),
+            ("Navegador", self._show_browser_view, "Navegador"),
+            ("Terminal", self._show_terminal_view, "Terminal"),
+        ]
+        self._nav_buttons = {}
+        for index, (label, handler, tooltip) in enumerate(nav_items):
+            btn = QPushButton(label, objectName="navBtn")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip(tooltip)
+            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            btn.setAccessibleName(label)
+            btn.setAccessibleDescription(tooltip or label)
+            btn.clicked.connect(handler)
+            nav_row.addWidget(btn)
+            self._nav_buttons[label] = btn
+            QShortcut(QKeySequence(f"Alt+{index + 1}"), self, activated=handler)
+        nav_row.addStretch(1)
+        layout.addLayout(nav_row)
 
         # Aba de sessões abertas (tabs) na barra superior
         self._tabs_host = QWidget(objectName="tabsHost")
@@ -1014,21 +1037,21 @@ class LothyrMainWindow(QMainWindow):
             if current is not None:
                 self._fade_in_widget(current)
 
-        # Mapeia view_idx para botões de navegação (novo layout da sidebar)
+        # Mapeia view_idx para botões de navegação (barra superior)
         nav_map = {
-            getattr(self, "_nav_sessions_btn", None): view_idx == self._VIEW_WORKSPACE,
-            getattr(self, "_nav_history_btn", None): view_idx == self._VIEW_HISTORY,
-            getattr(self, "_nav_search_btn", None): view_idx == self._VIEW_SEARCH,
-            getattr(self, "_nav_automations_btn", None): view_idx == self._VIEW_AUTOMATIONS,
-            getattr(self, "_nav_knowledge_btn", None): view_idx == self._VIEW_KNOWLEDGE,
-            getattr(self, "_nav_approvals_btn", None): view_idx == self._VIEW_APPROVALS,
-            getattr(self, "_nav_gateway_btn", None): view_idx == self._VIEW_GATEWAY,
-            getattr(self, "_nav_providers_btn", None): view_idx == self._VIEW_PROVIDERS,
-            getattr(self, "_nav_mcp_btn", None): view_idx == self._VIEW_MCP_GOVERNANCE,
-            getattr(self, "_nav_permission_btn", None): view_idx == self._VIEW_PERMISSION,
-            getattr(self, "_nav_memory_btn", None): view_idx == self._VIEW_MEMORY_GRAPH,
-            getattr(self, "_nav_browser_btn", None): view_idx == self._VIEW_BROWSER,
-            getattr(self, "_nav_terminal_btn", None): view_idx == self._VIEW_TERMINAL,
+            self._nav_buttons.get("Sessão atual"): view_idx == self._VIEW_WORKSPACE,
+            self._nav_buttons.get("Histórico"): view_idx == self._VIEW_HISTORY,
+            self._nav_buttons.get("Pesquisar"): view_idx == self._VIEW_SEARCH,
+            self._nav_buttons.get("Automações"): view_idx == self._VIEW_AUTOMATIONS,
+            self._nav_buttons.get("Conhecimento"): view_idx == self._VIEW_KNOWLEDGE,
+            self._nav_buttons.get("Aprovações"): view_idx == self._VIEW_APPROVALS,
+            self._nav_buttons.get("Gateway"): view_idx == self._VIEW_GATEWAY,
+            self._nav_buttons.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
+            self._nav_buttons.get("Gov. MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
+            self._nav_buttons.get("Permissão"): view_idx == self._VIEW_PERMISSION,
+            self._nav_buttons.get("Memória"): view_idx == self._VIEW_MEMORY_GRAPH,
+            self._nav_buttons.get("Navegador"): view_idx == self._VIEW_BROWSER,
+            self._nav_buttons.get("Terminal"): view_idx == self._VIEW_TERMINAL,
         }
         for btn, active in nav_map.items():
             if btn is not None:
