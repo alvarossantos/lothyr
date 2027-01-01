@@ -402,56 +402,48 @@ class LothyrMainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+U"), self, activated=self._attach_files)
 
     def _build_chrome_bar(self) -> QFrame:
-        bar = QFrame(objectName="chromeBar")
-        bar.setFixedHeight(40)
-        layout = QHBoxLayout(bar)
-        layout.setContentsMargins(10, 4, 10, 4)
-        layout.setSpacing(6)
+        bar = QFrame(objectName="sidebarBar")
+        bar.setFixedWidth(200)
+        layout = QVBoxLayout(bar)
+        layout.setContentsMargins(8, 12, 8, 12)
+        layout.setSpacing(10)
 
-        self._menu_btn = QPushButton("≡", objectName="chromeIconBtn")
-        self._menu_btn.setToolTip("Menu LOTHYR")
-        self._menu_btn.clicked.connect(self._open_app_menu)
-        layout.addWidget(self._menu_btn)
+        # Brand
+        brand = QLabel("LOTHYR", objectName="sidebarBrand")
+        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(brand)
+        layout.addSpacing(8)
 
-        self._history_nav_btn = QPushButton("◫", objectName="chromeIconBtn")
-        self._history_nav_btn.setToolTip("Histórico de chats")
-        self._history_nav_btn.clicked.connect(self._show_history_page)
-        layout.addWidget(self._history_nav_btn)
+        # Named navigation buttons (vertical)
+        nav_items = [
+            ("Sessão atual", self._show_workspace_view, "Histórico de chats"),
+            ("Histórico", self._show_history_page, "Histórico de chats (Ctrl+K)"),
+            ("Pesquisar", self._open_search_dialog, "Pesquisar chats"),
+            ("Automações", self._show_automations_page, "Gerenciar automações"),
+            ("Base de Conhecimento", self._show_knowledge_view, "Vault XDG"),
+            ("Aprovações", self._show_approvals_view, "Aprovações pendentes"),
+            ("Gateway", self._show_gateway_view, "Status Hermes Gateway"),
+            ("Provedores", self._show_providers_view, "Provedores de modelo"),
+            ("Governança MCP", self._show_mcp_governance_view, "Governança MCP"),
+        ]
+        self._nav_buttons = {}
+        for label, handler, tooltip in nav_items:
+            btn = QPushButton(label, objectName="sidebarNavBtn")
+            btn.setToolTip(tooltip)
+            btn.setMinimumHeight(36)
+            btn.clicked.connect(handler)
+            layout.addWidget(btn)
+            self._nav_buttons[label] = btn
 
-        self._search_nav_btn = QPushButton("⌕", objectName="chromeIconBtn")
-        self._search_nav_btn.setToolTip("Pesquisar chats (Ctrl+K)")
-        self._search_nav_btn.clicked.connect(self._open_search_dialog)
-        layout.addWidget(self._search_nav_btn)
+        layout.addStretch(1)
 
-        self._auto_nav_btn = QPushButton("◷", objectName="chromeIconBtn")
-        self._auto_nav_btn.setToolTip("Automações")
-        self._auto_nav_btn.clicked.connect(self._show_automations_page)
-        layout.addWidget(self._auto_nav_btn)
-
-        self._knowledge_nav_btn = QPushButton("◈", objectName="chromeIconBtn")
-        self._knowledge_nav_btn.setToolTip("Base de Conhecimento (Vault)")
-        self._knowledge_nav_btn.clicked.connect(self._show_knowledge_view)
-        layout.addWidget(self._knowledge_nav_btn)
-
-        self._approvals_nav_btn = QPushButton("☐", objectName="chromeIconBtn")
-        self._approvals_nav_btn.setToolTip("Aprovações Pendentes")
-        self._approvals_nav_btn.clicked.connect(self._show_approvals_view)
-        layout.addWidget(self._approvals_nav_btn)
-
-        self._gateway_nav_btn = QPushButton("⟡", objectName="chromeIconBtn")
-        self._gateway_nav_btn.setToolTip("Status Hermes Gateway")
-        self._gateway_nav_btn.clicked.connect(self._show_gateway_view)
-        layout.addWidget(self._gateway_nav_btn)
-
-        self._providers_nav_btn = QPushButton("🔌", objectName="chromeIconBtn")
-        self._providers_nav_btn.setToolTip("Provedores de Modelo")
-        self._providers_nav_btn.clicked.connect(self._show_providers_view)
-        layout.addWidget(self._providers_nav_btn)
-
-        self._mcp_nav_btn = QPushButton("🔐", objectName="chromeIconBtn")
-        self._mcp_nav_btn.setToolTip("Governança MCP")
-        self._mcp_nav_btn.clicked.connect(self._show_mcp_governance_view)
-        layout.addWidget(self._mcp_nav_btn)
+        # Bottom controls
+        bottom = QHBoxLayout()
+        new_btn = QPushButton("+ Nova", objectName="sidebarNewBtn")
+        new_btn.setToolTip("Nova sessão (Ctrl+T)")
+        new_btn.clicked.connect(self._new_session)
+        bottom.addWidget(new_btn)
+        layout.addLayout(bottom)
 
         self._tabs_host = QWidget()
         self._tabs_layout = QHBoxLayout(self._tabs_host)
@@ -718,6 +710,7 @@ class LothyrMainWindow(QMainWindow):
 
         wordmark = QLabel("LOTHYR", objectName="opencodeWordmark")
         wordmark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        wordmark.setStyleSheet("color: #FFFFFF; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;")
         layout.addWidget(wordmark)
         layout.addSpacing(20)
 
@@ -778,6 +771,25 @@ class LothyrMainWindow(QMainWindow):
         self._messages_layout = QVBoxLayout(self._messages_col)
         self._messages_layout.setContentsMargins(0, 0, 0, 0)
         self._messages_layout.setSpacing(4)
+
+        # Estado vazio do chat
+        self._empty_state = QWidget()
+        self._empty_state.setStyleSheet("background: transparent;")
+        empty_layout = QVBoxLayout(self._empty_state)
+        empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_icon = QLabel("◌", objectName="emptyIcon")
+        empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_icon.setStyleSheet("font-size: 48px; color: #6b7280;")
+        empty_layout.addWidget(empty_icon)
+        empty_title = QLabel("Comece uma nova conversa", objectName="emptyTitle")
+        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_title.setStyleSheet("font-size: 18px; font-weight: 600; color: #f8fafc; margin-top: 12px;")
+        empty_layout.addWidget(empty_title)
+        empty_sub = QLabel("Escreva algo abaixo ou use @ para contexto do vault.", objectName="emptySub")
+        empty_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_sub.setStyleSheet("font-size: 13px; color: #9ca3af; margin-bottom: 24px;")
+        empty_layout.addWidget(empty_sub)
+        self._messages_layout.addWidget(self._empty_state)
         self._messages_layout.addStretch(1)
 
         host_layout.addWidget(self._messages_col, stretch=10)
@@ -876,15 +888,17 @@ class LothyrMainWindow(QMainWindow):
             current = self._main_stack.currentWidget()
             if current is not None:
                 self._fade_in_widget(current)
-        for btn, active in (
-            (self._history_nav_btn, view_idx == self._VIEW_HISTORY),
-            (self._auto_nav_btn, view_idx == self._VIEW_AUTOMATIONS),
-            (self._knowledge_nav_btn, view_idx == self._VIEW_KNOWLEDGE),
-            (self._approvals_nav_btn, view_idx == self._VIEW_APPROVALS),
-            (self._gateway_nav_btn, view_idx == self._VIEW_GATEWAY),
-            (self._providers_nav_btn, view_idx == self._VIEW_PROVIDERS),
-            (self._mcp_nav_btn, view_idx == self._VIEW_MCP_GOVERNANCE),
-        ):
+        nav_map = {
+            self._nav_buttons.get("Sessão atual"): view_idx == self._VIEW_WORKSPACE,
+            self._nav_buttons.get("Histórico"): view_idx == self._VIEW_HISTORY,
+            self._nav_buttons.get("Automações"): view_idx == self._VIEW_AUTOMATIONS,
+            self._nav_buttons.get("Base de Conhecimento"): view_idx == self._VIEW_KNOWLEDGE,
+            self._nav_buttons.get("Aprovações"): view_idx == self._VIEW_APPROVALS,
+            self._nav_buttons.get("Gateway"): view_idx == self._VIEW_GATEWAY,
+            self._nav_buttons.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
+            self._nav_buttons.get("Governança MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
+        }
+        for btn, active in nav_map.items():
             btn.setProperty("active", active)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
@@ -1680,6 +1694,14 @@ class LothyrMainWindow(QMainWindow):
 
     def _clear_message_bubbles(self) -> None:
         self._composer.clear_message_bubbles()
+
+    def show_empty_state(self) -> None:
+        if hasattr(self, '_empty_state'):
+            self._empty_state.show()
+
+    def hide_empty_state(self) -> None:
+        if hasattr(self, '_empty_state'):
+            self._empty_state.hide()
 
 
     def _on_activity_steps_updated(self, steps: list[dict[str, str]]) -> None:

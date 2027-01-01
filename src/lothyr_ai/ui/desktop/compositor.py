@@ -291,6 +291,7 @@ class ChatComposer:
         )
         bubble.set_user_text(query, f"Hoje, {now_str}")
         w._insert_message_bubble(bubble)
+        w.hide_empty_state()
 
         w._current_reply = ""
         w._turn_prefix_inserted = False
@@ -484,3 +485,4 @@ class ChatComposer:
             w_item = item.widget()
             if w_item is not None:
                 w_item.deleteLater()
+        w.show_empty_state()
