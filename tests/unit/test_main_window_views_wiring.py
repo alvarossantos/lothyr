@@ -109,11 +109,10 @@ def test_gateway_view_disabled_by_default(app, tmp_path: Path) -> None:
     assert win._gateway_status_view._enable_hint.isVisible()
 
 
-def test_gateway_refresh_does_not_call_probe_when_disabled(app, tmp_path: Path) -> None:
-    """Guard: refresh() com enabled=False não chama probe (zero rede)."""
+def test_gateway_retry_count_enabled_false(app, tmp_path: Path) -> None:
+    """enabled=False mantém retry_count == 0 e não chama probe."""
     win = _make_window(tmp_path)
 
-    # Cliente falso que conta chamadas a probe
     calls = {"n": 0}
 
     class _CountingClient:
@@ -128,7 +127,6 @@ def test_gateway_refresh_does_not_call_probe_when_disabled(app, tmp_path: Path) 
     client = _CountingClient()
     win._gateway_client = client
     win._gateway_status_view = win._main_stack.widget(win._VIEW_GATEWAY)
-    # Recria a view com o cliente counting (substitui a referência no stack)
     from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
     new_view = GatewayStatusView(client, palette=win._palette)
     win._main_stack.removeWidget(win._gateway_status_view)
@@ -139,7 +137,85 @@ def test_gateway_refresh_does_not_call_probe_when_disabled(app, tmp_path: Path) 
     win._show_gateway_view()
     win._gateway_status_view.refresh()
 
-    assert calls["n"] == calls_before, "probe() não deve ser chamado quando disabled"
+    assert calls["n"] == calls_before
+    assert win._gateway_status_view.retry_count() == 0
+
+
+def test_gateway_retry_count_accumulates_on_failures(app, tmp_path: Path) -> None:
+    """Falhas consecutivas incrementam retry_count."""
+    win = _make_window(tmp_path)
+
+    class _FailingClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def is_enabled(self) -> bool:
+            return True
+
+        def probe(self):
+            self.calls += 1
+            from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
+            return HermesGatewayStatus(available=False, detail="timeout")
+
+    client = _FailingClient()
+    win._gateway_client = client
+    win._gateway_status_view = win._main_stack.widget(win._VIEW_GATEWAY)
+    from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
+    new_view = GatewayStatusView(client, palette=win._palette)
+    win._main_stack.removeWidget(win._gateway_status_view)
+    win._main_stack.insertWidget(win._VIEW_GATEWAY, new_view)
+    win._gateway_status_view = new_view
+
+    # __init__ já chamou _refresh() uma vez
+    assert win._gateway_status_view.retry_count() == 1
+
+    # _show_gateway_view() chama refresh() internamente
+    win._show_gateway_view()
+    assert win._gateway_status_view.retry_count() == 2
+
+    win._show_gateway_view()
+    assert win._gateway_status_view.retry_count() == 3
+
+
+def test_gateway_retry_count_resets_on_success(app, tmp_path: Path) -> None:
+    """Refresh bem-sucedido após falha reseta retry_count para 0."""
+    win = _make_window(tmp_path)
+
+    class _RecoveringClient:
+        def __init__(self) -> None:
+            self.calls = 0
+            self._fail = True
+
+        def is_enabled(self) -> bool:
+            return True
+
+        def probe(self):
+            self.calls += 1
+            from lothyr_ai.agents.hermes_gateway import HermesGatewayStatus
+            if self._fail:
+                return HermesGatewayStatus(available=False, detail="timeout")
+            return HermesGatewayStatus(available=True, detail="ok")
+
+    client = _RecoveringClient()
+    win._gateway_client = client
+    win._gateway_status_view = win._main_stack.widget(win._VIEW_GATEWAY)
+    from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
+    new_view = GatewayStatusView(client, palette=win._palette)
+    win._main_stack.removeWidget(win._gateway_status_view)
+    win._main_stack.insertWidget(win._VIEW_GATEWAY, new_view)
+    win._gateway_status_view = new_view
+
+    # __init__ já chama _refresh() com falha
+    assert win._gateway_status_view.retry_count() == 1
+    assert win._gateway_status_view._status_text.text() == "Offline"
+
+    # Recupera: cliente começa a retornar ok
+    client._fail = False
+    win._show_gateway_view()
+    win._gateway_status_view.refresh()
+
+    assert win._gateway_status_view.retry_count() == 0
+    assert win._gateway_status_view._status_text.text() == "Online"
 
 
 def test_e2e_navigate_three_views_preserves_state(app, tmp_path: Path) -> None:
