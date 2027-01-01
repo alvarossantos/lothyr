@@ -24,3 +24,9 @@ htmlcov/
 # Local runtime and sensitive agent state
 /homologation/runtime/
 **/.tmp/
+
+# build artifacts
+packaging/arch/pkg/
+packaging/arch/src/
+packaging/arch/*.tar.gz
+packaging/arch/*.pkg.tar.*
