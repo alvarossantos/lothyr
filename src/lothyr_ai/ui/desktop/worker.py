@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +48,7 @@ class TurnWorker(QThread):
         max_chars: int = 8000,
         cwd: str | Path | None = None,
         connected: ConnectedAgentSession | None = None,
+        reasoning: str | None = None,
     ) -> None:
         super().__init__()
         self._query = query
@@ -55,6 +57,7 @@ class TurnWorker(QThread):
         self._max_chars = max_chars
         self._cwd = cwd
         self._connected = connected
+        self._reasoning = reasoning
         self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task[None] | None = None
 
@@ -91,7 +94,7 @@ class TurnWorker(QThread):
             )
             enriched = orch.build_context(self._query)
             sources = [src.path for src in enriched.sources]
-            ctx_pct = min(99, max(2, round(len(enriched.prompt) / 160))) if sources else 0
+            ctx_pct = self._estimate_ctx_pct(enriched.prompt) if sources else 0
             self.sources_ready.emit(sources, ctx_pct)
 
             if not self._agent_name or self._agent_name == "local-preview":
@@ -169,3 +172,62 @@ class TurnWorker(QThread):
                     await stream_task
                 except asyncio.CancelledError:
                     pass
+
+    @staticmethod
+    def _estimate_ctx_pct(text: str) -> int:
+        """Estima o percentual de contexto usado com base em tokens aproximados.
+
+        Usa uma heurística baseada em contagem de palavras e caracteres,
+        que é mais próxima da realidade de um tokenizer do que len/160.
+        Aproximadamente 1 token ≈ 4 caracteres em inglês, mas textos em
+        português tendem a ser ligeiramente mais densos.
+        """
+        if not text:
+            return 0
+        # Estimativa: ~4 caracteres por token em média (heurística comum)
+        estimated_tokens = len(text) / 4.0
+        # Contexto máximo típico de um modelo: ~32k tokens
+        max_tokens = 32768
+        pct = min(99, max(2, round((estimated_tokens / max_tokens) * 100)))
+        return pct
+
+
+class ShellWorker(QThread):
+    """Executa comandos de shell em thread de background sem bloquear a UI."""
+
+    output_ready = Signal(str, int)  # saída, código de saída
+    error_occurred = Signal(str)
+
+    def __init__(
+        self,
+        command: str,
+        *,
+        cwd: str | Path | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        super().__init__()
+        self._command = command
+        self._cwd = cwd
+        self._timeout = timeout
+
+    def run(self) -> None:
+        try:
+            proc = subprocess.run(
+                self._command,
+                shell=True,
+                cwd=self._cwd,
+                capture_output=True,
+                text=True,
+                timeout=self._timeout,
+                check=False,
+            )
+            output = (proc.stdout or "") + (proc.stderr or "")
+            exit_code = proc.returncode
+        except subprocess.TimeoutExpired:
+            output = "Tempo limite excedido."
+            exit_code = -1
+        except OSError as exc:
+            output = str(exc)
+            exit_code = -1
+
+        self.output_ready.emit(output, exit_code)
