@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QThread, Signal
@@ -18,10 +19,17 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from lothyr_ai.agents.base import AgentAdapter
+    from lothyr_ai.orchestration.agent_session import ConnectedAgentSession
 
 
 class TurnWorker(QThread):
-    """Execute a single chat turn outside the Qt UI thread."""
+    """Execute a chat turn outside the Qt UI thread.
+
+    The worker can reuse an existing :class:`ConnectedAgentSession` across
+    turns so that conversation state is preserved.  Pass a previously
+    created :class:`ConnectedAgentSession` via the ``connected`` parameter
+    to keep the same adapter session alive between messages.
+    """
 
     sources_ready = Signal(list, int)
     delta_received = Signal(str)
@@ -37,12 +45,16 @@ class TurnWorker(QThread):
         agent_name: str | None = None,
         max_sources: int = 5,
         max_chars: int = 8000,
+        cwd: str | Path | None = None,
+        connected: ConnectedAgentSession | None = None,
     ) -> None:
         super().__init__()
         self._query = query
         self._agent_name = agent_name
         self._max_sources = max_sources
         self._max_chars = max_chars
+        self._cwd = cwd
+        self._connected = connected
         self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task[None] | None = None
 
@@ -90,10 +102,19 @@ class TurnWorker(QThread):
                 return
 
             agent_id = AgentId(self._agent_name)
-            async with open_agent_session(agent_id) as connected:
-                await self._stream_with_adapter(
-                    connected.adapter, connected.session_id, orch
-                )
+
+            # Reutiliza a sessão existente ou cria uma nova na primeira execução.
+            if self._connected is None:
+                self._connected = await open_agent_session(
+                    agent_id,
+                    cwd=self._cwd,
+                ).__aenter__()
+
+            connected = self._connected
+
+            await self._stream_with_adapter(
+                connected.adapter, connected.session_id, orch
+            )
 
     async def _stream_with_adapter(
         self,

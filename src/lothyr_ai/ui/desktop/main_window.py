@@ -779,6 +779,7 @@ class LothyrMainWindow(QMainWindow):
     def __init__(self, *, theme_name: str | None = None, vault_dir: Path | None = None) -> None:
         super().__init__()
         self._vault_dir = vault_dir
+        self._connected_session = None
         self._palette = resolve_desktop_palette(theme_name)
         self._agents: list[AgentProfile] = load_agents()
         self._default_model = _load_ui_pref("default_agent", "codex", self._MODELS)
@@ -2364,7 +2365,12 @@ class LothyrMainWindow(QMainWindow):
         self._turn_prefix_inserted = False
         self._set_busy(True)
 
-        worker = TurnWorker(query, agent_name=self._current_model)
+        worker = TurnWorker(
+            query,
+            agent_name=self._current_model,
+            cwd=self._workspace_dir,
+            connected=getattr(self, "_connected_session", None),
+        )
         if hasattr(worker, 'activity_steps_updated'):
             worker.activity_steps_updated.connect(self._on_activity_steps_updated)
         elif hasattr(worker, 'activity_updated'):
@@ -2375,8 +2381,16 @@ class LothyrMainWindow(QMainWindow):
         worker.turn_cancelled.connect(self._on_cancelled)
         worker.turn_failed.connect(self._on_failed)
         worker.finished.connect(lambda: self._set_busy(False))
+        worker.finished.connect(self._persist_worker_session)
         self._worker = worker
         worker.start()
+
+    def _persist_worker_session(self, worker: TurnWorker) -> None:
+        """Guarda a sessão do agente entre turnos para reutilização."""
+        connected = getattr(worker, "_connected", None)
+        if connected is not None:
+            self._connected_session = connected
+
 
     def _set_busy(self, busy: bool) -> None:
         self._send_btn.setVisible(not busy)
