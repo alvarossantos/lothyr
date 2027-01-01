@@ -32,13 +32,15 @@ def _make_window(tmp_path: Path) -> LothyrMainWindow:
 
 
 def test_views_wired_in_stack(app, tmp_path: Path) -> None:
-    """As 3 views estão no stack nos índices esperados."""
+    """As 8 views estão no stack nos índices esperados."""
     win = _make_window(tmp_path)
 
-    assert win._main_stack.count() == 6
+    assert win._main_stack.count() == 8
     assert win._main_stack.widget(win._VIEW_KNOWLEDGE) is win._knowledge_view
     assert win._main_stack.widget(win._VIEW_APPROVALS) is win._approvals_view
     assert win._main_stack.widget(win._VIEW_GATEWAY) is win._gateway_status_view
+    assert win._main_stack.widget(win._VIEW_PROVIDERS) is win._providers_view
+    assert win._main_stack.widget(win._VIEW_MCP_GOVERNANCE) is win._mcp_governance_view
 
 
 def test_navigate_to_views(app, tmp_path: Path) -> None:
