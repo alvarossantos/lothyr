@@ -253,3 +253,38 @@ def test_e2e_navigate_three_views_preserves_state(app, tmp_path: Path) -> None:
     # Volta para workspace
     win._show_workspace_view()
     assert win._main_stack.currentIndex() == win._VIEW_WORKSPACE
+
+
+def test_vault_dir_isolated_from_user_home(app, tmp_path: Path) -> None:
+    """O KnowledgeStore escreve no vault injetado (tmp_path), não no HOME."""
+    win = _make_window(tmp_path)
+
+    # Caminho real usado pelo store
+    store_path = win._store.root
+    expected_vault = tmp_path / "vault"
+    assert str(store_path) == str(expected_vault)
+
+    # Escreve uma nota e confirma que o arquivo aparece no tmp_path, não no HOME
+    win._store.write_note("isolation.md", "# Isolamento\nVerifica caminho do vault.")
+
+    expected_file = expected_vault / "isolation.md"
+    assert expected_file.is_file(), f"Esperava arquivo em {expected_file}"
+
+    # Confirma que não criou nada no HOME do usuário
+    home_vault = Path.home() / ".config" / "lothyr" / "vault"
+    if home_vault.exists():
+        assert "isolation.md" not in [f.name for f in home_vault.rglob("*.md")]
+
+
+def test_no_vault_files_outside_tmp_path(app, tmp_path: Path) -> None:
+    """Nenhum arquivo de nota é criado fora do tmp_path durante os testes."""
+    win = _make_window(tmp_path)
+    win._store.write_note("leak_check.md", "# Leak check\nDeve ficar dentro de tmp_path.")
+
+    # Lista todos os .md criados pelo store
+    created_md = list((tmp_path / "vault").rglob("*.md"))
+    names = [f.name for f in created_md if f.name.endswith(".md")]
+    assert "leak_check.md" in names
+
+    # Confirma que o caminho absoluto do store começa com tmp_path
+    assert str(win._store.root).startswith(str(tmp_path))
