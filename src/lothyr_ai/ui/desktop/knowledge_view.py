@@ -30,6 +30,7 @@ from lothyr_ai.context.knowledge_store import (
     NotePathError,
 )
 from lothyr_ai.ui.desktop.animations import fade_in_widget
+from lothyr_ai.ui.desktop.state_view import StateView
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
 
 
@@ -97,10 +98,11 @@ class KnowledgeView(QWidget):
         self._content_frame.setObjectName("card")
         content_layout = QVBoxLayout(self._content_frame)
 
-        self._empty_state = QLabel("Selecione uma nota para visualizar.")
-        self._empty_state.setObjectName("muted")
-        self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        content_layout.addWidget(self._empty_state)
+        self._state_view = StateView.empty(
+            "Selecione uma nota para visualizar.",
+            palette=self._palette,
+        )
+        content_layout.addWidget(self._state_view)
 
         self._content_text = QLabel()
         self._content_text.setObjectName("noteContent")
@@ -138,11 +140,20 @@ class KnowledgeView(QWidget):
         try:
             notes = self._store.list_notes()
         except Exception as exc:  # noqa: BLE001 - sanitizar qualquer falha do store
-            self._show_error(f"Não foi possível listar notas: {exc}")
+            self._state_view.set_state(
+                "error",
+                "Não foi possível listar notas",
+                str(exc),
+            )
+            self._content_text.hide()
             return
 
         if not notes:
-            self._status_lbl.setText("Nenhuma nota encontrada.")
+            self._state_view.set_state(
+                "empty",
+                "Nenhuma nota encontrada.",
+            )
+            self._content_text.hide()
             return
 
         for note in notes:
@@ -168,27 +179,32 @@ class KnowledgeView(QWidget):
         try:
             doc = self._store.read_note(path)
         except (KnowledgeStoreError, NoteNotFoundError, NotePathError) as exc:
-            self._show_error(f"Não foi possível ler a nota: {exc}")
+            self._state_view.set_state(
+                "error",
+                "Não foi possível ler a nota",
+                str(exc),
+            )
+            self._content_text.hide()
             return
 
         self._current_note = path
         self._title_lbl.setText(doc.title or doc.path)
         self._content_text.setText(doc.content)
-        self._empty_state.hide()
+        self._state_view.hide()
         self._content_text.show()
         self._status_lbl.setText(f"Nota: {doc.path}")
 
     def _show_error(self, message: str) -> None:
         """Exibe erro sanitizado na área de conteúdo."""
-        self._empty_state.setText(message)
-        self._empty_state.show()
+        self._state_view.set_state("error", message)
+        self._state_view.show()
         self._content_text.hide()
         self._status_lbl.setText("Erro ao carregar nota.")
 
     def _show_loading(self) -> None:
         """Exibe estado de carregamento."""
-        self._empty_state.setText("Carregando...")
-        self._empty_state.show()
+        self._state_view.set_state("loading", "Carregando…")
+        self._state_view.show()
         self._content_text.hide()
 
     # ------------------------------------------------------------------

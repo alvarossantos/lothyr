@@ -46,18 +46,21 @@ def app():
 
 
 def test_gateway_status_disabled(app) -> None:
-    """Bridge desabilitado exibe 'Desabilitado'."""
+    """Bridge desabilitado exibe 'Desabilitado' sem tocar na rede."""
     client = _FakeClient(available=True, detail="ok")
     client.config.enabled = False
     view = GatewayStatusView(client=client)
     view.show()
 
-    assert view._status_text.text() == "Desabilitado"
+    assert view._state_view._title_lbl.text() == "Desabilitado"
+    assert view._state_view.isVisible()
     assert view._enable_hint.isVisible()
+    assert view.retry_count() == 0
+    assert client.calls == 0  # zero chamadas de probe quando disabled
 
 
 def test_gateway_status_online(app) -> None:
-    """Gateway online exibe 'Online'."""
+    """Gateway online exibe 'Online' no cartão de status."""
     client = _FakeClient(available=True, detail="ok")
     view = GatewayStatusView(client=client)
     view.show()
@@ -68,49 +71,8 @@ def test_gateway_status_online(app) -> None:
     assert not view._enable_hint.isVisible()
     assert view.retry_count() == 0
     assert client.calls == 1
-
-
-def test_gateway_status_offline(app) -> None:
-    """Gateway offline exibe 'Offline'."""
-    client = _FakeClient(available=False, detail="timeout")
-    view = GatewayStatusView(client=client)
-    view.show()
-    view.refresh()
-
-    assert view._status_text.text() == "Offline"
-    assert "timeout" in view._detail_lbl.text().lower() or "indisponível" in view._detail_lbl.text()
-
-
-def test_gateway_status_refresh_updates(app) -> None:
-    """Refresh atualiza o status."""
-    client = _FakeClient(available=False, detail="erro")
-    view = GatewayStatusView(client=client)
-    view.show()
-
-    # Estado inicial: offline
-    assert view._status_text.text() == "Offline"
-
-    # Muda para online e atualiza
-    client._available = True
-    view.refresh()
-
-    assert view._status_text.text() == "Online"
-
-
-def test_gateway_status_disabled_no_probe_calls(app) -> None:
-    """Bridge desabilitado não chama probe (zero rede)."""
-    client = _FakeClient(available=True, detail="ok")
-    client.config.enabled = False
-    view = GatewayStatusView(client=client)
-    view.show()
-
-    # __init__ não chama probe quando disabled
-    assert client.calls == 0
-    assert view.retry_count() == 0
-
-    view.refresh()
-    assert client.calls == 0, "probe() não deve ser chamado quando disabled"
-    assert view.retry_count() == 0
+    assert view._status_card.isVisible()
+    assert not view._state_view.isVisible()
 
 
 def test_gateway_status_offline_timeout_increments_retry(app) -> None:
@@ -121,8 +83,10 @@ def test_gateway_status_offline_timeout_increments_retry(app) -> None:
 
     # __init__ já chamou _refresh() uma vez
     assert view.retry_count() == 1
-    assert view._status_text.text() == "Offline"
-    assert "timeout" in view._detail_lbl.text().lower()
+    assert view._state_view._title_lbl.text() == "Offline"
+    assert "timeout" in view._state_view._desc_lbl.text().lower()
+    assert view._state_view.isVisible()
+    assert not view._status_card.isVisible()
 
     # Chamada explícita de refresh incrementa
     view.refresh()
@@ -136,7 +100,7 @@ def test_gateway_status_offline_connection_error_increments_retry(app) -> None:
     view.show()
 
     assert view.retry_count() == 1
-    assert view._status_text.text() == "Offline"
+    assert view._state_view._title_lbl.text() == "Offline"
 
     view.refresh()
     assert view.retry_count() == 2
@@ -149,7 +113,7 @@ def test_gateway_status_offline_invalid_json_increments_retry(app) -> None:
     view.show()
 
     assert view.retry_count() == 1
-    assert view._status_text.text() == "Offline"
+    assert view._state_view._title_lbl.text() == "Offline"
 
     view.refresh()
     assert view.retry_count() == 2
@@ -162,8 +126,8 @@ def test_gateway_status_probe_exception_increments_retry(app) -> None:
     view.show()
 
     assert view.retry_count() == 1
-    assert view._status_text.text() == "Offline"
-    assert "Erro inesperado" in view._detail_lbl.text()
+    assert view._state_view._title_lbl.text() == "Erro inesperado ao consultar gateway."
+    assert view._state_view._desc_lbl.text() == "Tente novamente ou verifique a conexão."
 
     view.refresh()
     assert view.retry_count() == 2
@@ -175,7 +139,7 @@ def test_gateway_status_retry_resets_online(app) -> None:
     view = GatewayStatusView(client=client)
     view.show()
 
-    assert view._status_text.text() == "Offline"
+    assert view._state_view._title_lbl.text() == "Offline"
     assert view.retry_count() == 1
 
     # Volta para online
@@ -185,6 +149,8 @@ def test_gateway_status_retry_resets_online(app) -> None:
     assert view._status_text.text() == "Online"
     assert view.retry_count() == 0
     assert not view._retry_lbl.isVisible()
+    assert view._status_card.isVisible()
+    assert not view._state_view.isVisible()
 
 
 def test_gateway_status_retry_accumulates(app) -> None:
@@ -201,3 +167,19 @@ def test_gateway_status_retry_accumulates(app) -> None:
 
     view.refresh()
     assert view.retry_count() == 3
+
+
+def test_gateway_status_disabled_no_probe_calls(app) -> None:
+    """Bridge desabilitado não chama probe (zero rede)."""
+    client = _FakeClient(available=True, detail="ok")
+    client.config.enabled = False
+    view = GatewayStatusView(client=client)
+    view.show()
+
+    # __init__ não chama probe quando disabled
+    assert client.calls == 0
+    assert view.retry_count() == 0
+
+    view.refresh()
+    assert client.calls == 0, "probe() não deve ser chamado quando disabled"
+    assert view.retry_count() == 0

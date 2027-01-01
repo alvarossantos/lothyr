@@ -81,7 +81,8 @@ def test_approvals_bridge_unavailable(app) -> None:
     view.show()
     view.refresh()
 
-    assert view._status_lbl.text() == "Gateway Hermes não disponível."
+    assert view._state_view._title_lbl.text() == "Gateway Hermes não disponível."
+    assert view._state_view.isVisible()
     assert view._approve_btn.isEnabled() is False
     assert view._deny_btn.isEnabled() is False
 
@@ -93,10 +94,11 @@ def test_approvals_generic_exception(app) -> None:
     view.show()
     view.refresh()
 
-    assert view._status_lbl.text() == "Erro ao consultar aprovações."
+    assert view._state_view._title_lbl.text() == "Erro ao consultar aprovações."
+    assert view._state_view.isVisible()
     assert view._approve_btn.isEnabled() is False
     assert view._deny_btn.isEnabled() is False
-    assert "conexão" not in view._status_lbl.text()
+    assert "conexão" not in view._state_view._title_lbl.text()
 
 
 def test_approvals_empty_stdout(app) -> None:
@@ -106,7 +108,8 @@ def test_approvals_empty_stdout(app) -> None:
     view.show()
     view.refresh()
 
-    assert view._status_lbl.text() == "Nenhuma aprovação pendente."
+    assert view._state_view._title_lbl.text() == "Nenhuma aprovação pendente."
+    assert view._state_view.isVisible()
     assert view._approvals_list.count() == 0
 
 
@@ -118,7 +121,8 @@ def test_approvals_blank_lines_only(app) -> None:
     view.show()
     view.refresh()
 
-    assert view._status_lbl.text() == "Nenhuma aprovação pendente."
+    assert view._state_view._title_lbl.text() == "Nenhuma aprovação pendente."
+    assert view._state_view.isVisible()
     assert view._approvals_list.count() == 0
 
 
@@ -169,11 +173,11 @@ def test_knowledge_list_notes_exception(monkeypatch, tmp_path: Path, app) -> Non
     view.show()
     view.refresh()
 
-    assert "Não foi possível listar notas" in view._empty_state.text()
-    assert view._status_lbl.text() == "Erro ao carregar nota."
+    assert "Não foi possível listar notas" in view._state_view._title_lbl.text()
+    assert view._state_view.isVisible()
     # Janela continua funcional após o erro
     view.refresh()
-    assert view._status_lbl.text() == "Erro ao carregar nota."
+    assert view._state_view.isVisible()
 
 
 def test_knowledge_read_note_not_found(tmp_path: Path, app) -> None:
@@ -209,7 +213,7 @@ def test_knowledge_empty_content_note(tmp_path: Path, app) -> None:
 
     assert view._content_text.isVisible()
     assert view._content_text.text() == ""
-    assert view._empty_state.isHidden()
+    assert view._state_view.isHidden()
 
 
 def test_knowledge_invalid_path_does_not_crash(tmp_path: Path, app) -> None:
@@ -264,4 +268,4 @@ def test_knowledge_read_existing_note(tmp_path: Path, app) -> None:
 
     assert view._content_text.isVisible()
     assert "Conteúdo verdadeiro" in view._content_text.text()
-    assert view._empty_state.isHidden()
+    assert view._state_view.isHidden()
