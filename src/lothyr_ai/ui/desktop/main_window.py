@@ -334,11 +334,9 @@ class LothyrMainWindow(QMainWindow):
     def _build_ui(self) -> None:
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
+        outer = QHBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-
-        outer.addWidget(self._build_chrome_bar())
 
         self._main_stack = QStackedWidget()
         self._main_stack.addWidget(self._build_workspace_view())
@@ -540,6 +538,17 @@ class LothyrMainWindow(QMainWindow):
         self._center_area = self._build_center_area()
         self._right_panel = build_right_panel(self)
 
+        # Unifica a API de navegação esperada por testes/a11y: _nav_buttons
+        # mapeia rótulo -> botão de nav da sidebar nova.
+        self._nav_buttons = {}
+        for child in self._left_panel.findChildren(QPushButton):
+            if child.objectName() != "navBtn":
+                continue
+            label = child.text()
+            child.setAccessibleName(label)
+            child.setAccessibleDescription(child.toolTip() or label)
+            self._nav_buttons[label] = child
+
         layout.addWidget(self._left_panel)
         layout.addWidget(self._center_area, stretch=1)
         layout.addWidget(self._right_panel)
@@ -722,8 +731,8 @@ class LothyrMainWindow(QMainWindow):
         composer_row.setContentsMargins(16, 0, 16, 0)
         composer_row.addStretch(1)
         composer_holder = QWidget()
-        composer_holder.setMaximumWidth(780)
-        composer_holder.setMinimumWidth(360)
+        composer_holder.setMaximumWidth(960)
+        composer_holder.setMinimumWidth(400)
         holder_l = QVBoxLayout(composer_holder)
         holder_l.setContentsMargins(0, 0, 0, 0)
         holder_l.addLayout(self._chat_composer_slot)
@@ -744,6 +753,14 @@ class LothyrMainWindow(QMainWindow):
         self._show_left_btn.setToolTip("Mostrar barra lateral (Ctrl+B)")
         self._show_left_btn.clicked.connect(self._toggle_left_panel)
         layout.addWidget(self._show_left_btn)
+
+        # Aba de sessões abertas (tabs) na barra superior
+        self._tabs_host = QWidget(objectName="tabsHost")
+        self._tabs_layout = QHBoxLayout(self._tabs_host)
+        self._tabs_layout.setContentsMargins(0, 0, 0, 0)
+        self._tabs_layout.setSpacing(4)
+        layout.addWidget(self._tabs_host)
+        layout.addStretch(1)
 
         title_box = QVBoxLayout()
         title_box.setSpacing(1)
@@ -788,8 +805,8 @@ class LothyrMainWindow(QMainWindow):
         center_row = QHBoxLayout()
         center_row.addStretch(1)
         self._welcome_box = QWidget()
-        self._welcome_box.setMaximumWidth(660)
-        self._welcome_box.setMinimumWidth(520)
+        self._welcome_box.setMaximumWidth(960)
+        self._welcome_box.setMinimumWidth(560)
         wb_layout = QVBoxLayout(self._welcome_box)
         wb_layout.setContentsMargins(0, 0, 0, 0)
         wb_layout.setSpacing(8)
