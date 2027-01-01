@@ -45,11 +45,16 @@ from lothyr_ai.agents.hermes_gateway import (
 from lothyr_ai.context.knowledge_store import KnowledgeStore, KnowledgeStoreError
 from lothyr_ai.context.quiet_bridge import QuietBridge
 from lothyr_ai.context.runtime import open_knowledge_runtime
+from lothyr_ai.mcp.governance import MCPGovernance
+from lothyr_ai.providers.config import ProviderCatalog, ProviderConfig
+from lothyr_ai.providers.registry import ProviderRegistry
 from lothyr_ai.ui.desktop.agents import AgentProfile, load_agents
 from lothyr_ai.ui.desktop.animations import ThinkingPulse, fade_in_widget
 from lothyr_ai.ui.desktop.approvals_view import ApprovalsView
 from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
 from lothyr_ai.ui.desktop.knowledge_view import KnowledgeView
+from lothyr_ai.ui.desktop.mcp_governance_view import McpGovernanceView
+from lothyr_ai.ui.desktop.providers_view import ProvidersView
 from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
 from lothyr_ai.ui.desktop.worker import TurnWorker
 from lothyr_ai.ui.tui import save_theme
@@ -768,6 +773,8 @@ class LothyrMainWindow(QMainWindow):
     _VIEW_KNOWLEDGE = 3
     _VIEW_APPROVALS = 4
     _VIEW_GATEWAY = 5
+    _VIEW_PROVIDERS = 6
+    _VIEW_MCP_GOVERNANCE = 7
 
     def __init__(self, *, theme_name: str | None = None, vault_dir: Path | None = None) -> None:
         super().__init__()
@@ -865,6 +872,44 @@ class LothyrMainWindow(QMainWindow):
             self._gateway_client, palette=self._palette
         )
         self._main_stack.addWidget(self._gateway_status_view)
+
+        # Novas páginas de governança (sem rede automática no init)
+        self._provider_catalog = ProviderCatalog(
+            providers=(
+                ProviderConfig(
+                    id="openai",
+                    kind="openai",
+                    base_url="https://api.openai.com/v1",
+                    discovery_enabled=False,
+                    env_var="OPENAI_API_KEY",
+                ),
+                ProviderConfig(
+                    id="openrouter",
+                    kind="openrouter",
+                    base_url="https://openrouter.ai/api/v1",
+                    discovery_enabled=False,
+                    env_var="OPENROUTER_API_KEY",
+                ),
+                ProviderConfig(
+                    id="litellm",
+                    kind="litellm",
+                    base_url="http://localhost:4000",
+                    discovery_enabled=False,
+                    env_var="LITELLM_API_KEY",
+                ),
+            )
+        )
+        self._provider_registry = ProviderRegistry(self._provider_catalog)
+        self._providers_view = ProvidersView(
+            self._provider_registry, palette=self._palette
+        )
+        self._main_stack.addWidget(self._providers_view)
+
+        self._mcp_governance = MCPGovernance()
+        self._mcp_governance_view = McpGovernanceView(
+            self._mcp_governance, palette=self._palette
+        )
+        self._main_stack.addWidget(self._mcp_governance_view)
         outer.addWidget(self._main_stack, stretch=1)
 
         QShortcut(QKeySequence("Escape"), self, activated=self._cancel_turn)
@@ -917,6 +962,16 @@ class LothyrMainWindow(QMainWindow):
         self._gateway_nav_btn.setToolTip("Status Hermes Gateway")
         self._gateway_nav_btn.clicked.connect(self._show_gateway_view)
         layout.addWidget(self._gateway_nav_btn)
+
+        self._providers_nav_btn = QPushButton("🔌", objectName="chromeIconBtn")
+        self._providers_nav_btn.setToolTip("Provedores de Modelo")
+        self._providers_nav_btn.clicked.connect(self._show_providers_view)
+        layout.addWidget(self._providers_nav_btn)
+
+        self._mcp_nav_btn = QPushButton("🔐", objectName="chromeIconBtn")
+        self._mcp_nav_btn.setToolTip("Governança MCP")
+        self._mcp_nav_btn.clicked.connect(self._show_mcp_governance_view)
+        layout.addWidget(self._mcp_nav_btn)
 
         self._tabs_host = QWidget()
         self._tabs_layout = QHBoxLayout(self._tabs_host)
@@ -1407,6 +1462,8 @@ class LothyrMainWindow(QMainWindow):
             (self._knowledge_nav_btn, view_idx == self._VIEW_KNOWLEDGE),
             (self._approvals_nav_btn, view_idx == self._VIEW_APPROVALS),
             (self._gateway_nav_btn, view_idx == self._VIEW_GATEWAY),
+            (self._providers_nav_btn, view_idx == self._VIEW_PROVIDERS),
+            (self._mcp_nav_btn, view_idx == self._VIEW_MCP_GOVERNANCE),
         ):
             btn.setProperty("active", active)
             btn.style().unpolish(btn)
@@ -1435,6 +1492,14 @@ class LothyrMainWindow(QMainWindow):
     def _show_gateway_view(self) -> None:
         self._gateway_status_view.refresh()
         self._set_nav_active(self._VIEW_GATEWAY)
+
+    def _show_providers_view(self) -> None:
+        self._providers_view.refresh()
+        self._set_nav_active(self._VIEW_PROVIDERS)
+
+    def _show_mcp_governance_view(self) -> None:
+        self._mcp_governance_view.refresh()
+        self._set_nav_active(self._VIEW_MCP_GOVERNANCE)
 
     def _refresh_history_projects(self) -> None:
         self._history_projects_list.clear()
