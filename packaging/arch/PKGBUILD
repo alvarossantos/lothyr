@@ -19,7 +19,7 @@ makedepends=(
   'python-hatchling'
 )
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('7e7efa7e3b35a55b4cd8dd4284abef7f54a3935d1ad1a3d1d4b74a2d2756a5ad')
+sha256sums=('4dce89abe797721d2559c54f6f7aa28c57b41a62a09d21c5c2532bb56ca8a54b')
 
 build() {
   cd "${srcdir}/${pkgname}-${pkgver}"

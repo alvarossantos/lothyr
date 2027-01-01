@@ -334,9 +334,13 @@ class LothyrMainWindow(QMainWindow):
     def _build_ui(self) -> None:
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
-        outer = QHBoxLayout(root)
+        outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
+
+        # Barra superior horizontal (largura total, acima de todas as views)
+        self._top_bar = self._build_top_bar()
+        outer.addWidget(self._top_bar)
 
         self._main_stack = QStackedWidget()
         self._main_stack.addWidget(self._build_workspace_view())
@@ -706,9 +710,6 @@ class LothyrMainWindow(QMainWindow):
         layout.setContentsMargins(4, 0, 4, 0)
         layout.setSpacing(8)
 
-        self._top_bar = self._build_top_bar()
-        layout.addWidget(self._top_bar)
-
         self._stack = QStackedWidget()
         self._stack.addWidget(self._build_welcome_page())
         self._stack.addWidget(self._build_chat_page())
@@ -732,11 +733,12 @@ class LothyrMainWindow(QMainWindow):
         self._composer_widget = self._build_composer()
         return area
 
-    def _build_top_bar(self) -> QWidget:
-        bar = QWidget()
+    def _build_top_bar(self) -> QFrame:
+        bar = QFrame(objectName="chromeBar")
+        bar.setFixedHeight(46)
         layout = QHBoxLayout(bar)
-        layout.setContentsMargins(0, 0, 0, 4)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 4, 10, 4)
+        layout.setSpacing(6)
 
         self._show_left_btn = QPushButton("◧", objectName="iconToggleBtn")
         self._show_left_btn.setToolTip("Mostrar barra lateral (Ctrl+B)")
@@ -768,11 +770,14 @@ class LothyrMainWindow(QMainWindow):
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setToolTip(tooltip)
             btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            btn.setCheckable(True)
             btn.setAccessibleName(label)
             btn.setAccessibleDescription(tooltip or label)
             btn.clicked.connect(handler)
             nav_row.addWidget(btn)
             self._nav_buttons[label] = btn
+            if label == "Sessão atual":
+                btn.setChecked(True)
             QShortcut(QKeySequence(f"Alt+{index + 1}"), self, activated=handler)
         nav_row.addStretch(1)
         layout.addLayout(nav_row)
