@@ -7,8 +7,10 @@ bloquear a UI.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -23,7 +25,13 @@ from lothyr_ai.ui.desktop.worker import ShellWorker
 
 
 class TerminalPanel(QWidget):
-    """Painel de terminal integrado para comandos shell."""
+    """Painel de terminal integrado para comandos shell.
+
+    Sinais:
+        cwd_changed(Path): emitido quando o diretório de trabalho muda.
+    """
+
+    cwd_changed = Signal(object)
 
     def __init__(
         self,
@@ -34,11 +42,21 @@ class TerminalPanel(QWidget):
     ) -> None:
         super().__init__(parent)
         self._palette = palette or resolve_desktop_palette()
-        self._cwd = cwd
+        self._cwd = Path(cwd) if cwd is not None else None
         self._command_history: list[str] = []
         self._history_index = 0
         self._worker: ShellWorker | None = None
         self._build_ui()
+
+    @property
+    def cwd(self) -> Path | None:
+        """Retorna o diretório de trabalho atual do terminal."""
+        return self._cwd
+
+    @cwd.setter
+    def cwd(self, value: Path | None) -> None:
+        self._cwd = Path(value) if value is not None else None
+        self.cwd_changed.emit(self._cwd)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)

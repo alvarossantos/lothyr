@@ -8,6 +8,7 @@ Exibe notas Markdown armazenadas no KnowledgeStore com estados:
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -127,6 +128,45 @@ class KnowledgeView(QWidget):
     def refresh(self) -> None:
         """Recarrega a lista de notas do vault."""
         self._refresh()
+
+    def open_note(self, note_path: str) -> None:
+        """Abre uma nota específica pelo caminho.
+
+        Usado para navegação cruzada (ex.: seleção de nó no grafo de
+        memória). Se a nota não estiver na lista atual, ela é adicionada
+        antes de ser aberta.
+        """
+        path = Path(note_path)
+        if not path.exists():
+            return
+
+        # Procura o item existente na lista
+        for i in range(self._notes_list.count()):
+            item = self._notes_list.item(i)
+            if item.data(1) == str(path):
+                self._notes_list.setCurrentItem(item)
+                self._on_note_clicked(item)
+                return
+
+        # Se não estiver na lista, tenta ler diretamente
+        try:
+            doc = self._store.read_note(str(path))
+        except (KnowledgeStoreError, NoteNotFoundError, NotePathError) as exc:
+            self._state_view.set_state(
+                "error",
+                "Não foi possível ler a nota",
+                str(exc),
+            )
+            self._content_text.hide()
+            return
+
+        self._current_note = str(path)
+        self._title_lbl.setText(doc.title or doc.path)
+        self._content_text.setText(doc.content)
+        self._state_view.hide()
+        self._content_text.show()
+        self._status_lbl.setText(f"Nota: {doc.path}")
+
 
     # ------------------------------------------------------------------
     # Internal helpers
