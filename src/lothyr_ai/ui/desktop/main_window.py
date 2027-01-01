@@ -6,10 +6,8 @@ import html
 import json
 import os
 import re
-import time
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
@@ -32,7 +30,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QStackedWidget,
     QTextBrowser,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -48,8 +45,8 @@ from lothyr_ai.mcp.governance import MCPGovernance
 from lothyr_ai.providers.config import ProviderCatalog, ProviderConfig
 from lothyr_ai.providers.registry import ProviderRegistry
 from lothyr_ai.ui.desktop.agents import AgentProfile, load_agents
-from lothyr_ai.ui.desktop.animations import fade_in_widget
 from lothyr_ai.ui.desktop.approvals_view import ApprovalsView
+from lothyr_ai.ui.desktop.compositor import ChatComposer
 from lothyr_ai.ui.desktop.dialogs import (
     CreateAutomationDialog,
     ModelPickerPopup,
@@ -60,9 +57,10 @@ from lothyr_ai.ui.desktop.gateway_status_view import GatewayStatusView
 from lothyr_ai.ui.desktop.knowledge_view import KnowledgeView
 from lothyr_ai.ui.desktop.mcp_governance_view import McpGovernanceView
 from lothyr_ai.ui.desktop.message_bubble import MessageBubble
+from lothyr_ai.ui.desktop.panels import build_right_panel, build_sidebar
 from lothyr_ai.ui.desktop.providers_view import ProvidersView
 from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
-from lothyr_ai.ui.desktop.worker import ShellWorker, TurnWorker
+from lothyr_ai.ui.desktop.worker import TurnWorker
 from lothyr_ai.ui.tui import save_theme
 
 
@@ -260,6 +258,7 @@ class LothyrMainWindow(QMainWindow):
         super().__init__()
         self._vault_dir = vault_dir
         self._connected_session = None
+        self._composer = ChatComposer(self)
         self._palette = resolve_desktop_palette(theme_name)
         self._agents: list[AgentProfile] = load_agents()
         self._default_model = _load_ui_pref("default_agent", "codex", self._MODELS)
@@ -474,9 +473,9 @@ class LothyrMainWindow(QMainWindow):
         layout.setContentsMargins(12, 10, 12, 12)
         layout.setSpacing(10)
 
-        self._left_panel = self._build_sidebar()
+        self._left_panel = build_sidebar(self)
         self._center_area = self._build_center_area()
-        self._right_panel = self._build_right_panel()
+        self._right_panel = build_right_panel(self)
 
         layout.addWidget(self._left_panel)
         layout.addWidget(self._center_area, stretch=1)
@@ -793,74 +792,8 @@ class LothyrMainWindow(QMainWindow):
         return page
 
     def _build_composer(self) -> QWidget:
-        composer = QFrame(objectName="composer")
-        comp_layout = QVBoxLayout(composer)
-        comp_layout.setContentsMargins(12, 10, 10, 8)
-        comp_layout.setSpacing(6)
-
-        self._prompt = QTextEdit(objectName="promptInput")
-        self._prompt.setPlaceholderText("Peça algo, / para comandos, @ para contexto...")
-        self._prompt.setFixedHeight(58)
-        comp_layout.addWidget(self._prompt)
-
-        actions = QHBoxLayout()
-        actions.setSpacing(4)
-
-        self._plus_btn = QPushButton("+", objectName="ghostBtn")
-        self._plus_btn.setToolTip("Anexar arquivo ou inserir comando (Ctrl+U)")
-        self._plus_btn.clicked.connect(self._open_plus_menu)
-        actions.addWidget(self._plus_btn)
-
-        agent = self._current_agent()
-        self._agent_btn = QPushButton(
-            f"{agent.name if agent else 'Agente'} ▾", objectName="ghostBtn"
-        )
-        self._agent_btn.setToolTip("Selecionar agente para esta sessão")
-        self._agent_btn.clicked.connect(self._open_agent_menu)
-        actions.addWidget(self._agent_btn)
-
-        self._model_btn = QPushButton(self._format_model_btn_label(), objectName="modelBtn")
-        self._model_btn.setToolTip("Selecionar modelo / provider")
-        self._model_btn.clicked.connect(self._open_model_menu)
-        actions.addWidget(self._model_btn)
-
-        self._status_lbl = QLabel("", objectName="muted")
-        actions.addWidget(self._status_lbl)
-        actions.addStretch(1)
-
-        self._stop_btn = QPushButton("■ Parar", objectName="ghostBtn")
-        self._stop_btn.setVisible(False)
-        self._stop_btn.clicked.connect(self._cancel_turn)
-        actions.addWidget(self._stop_btn)
-
-        self._send_btn = QPushButton("↑", objectName="sendIconBtn")
-        self._send_btn.setToolTip("Enviar (Ctrl+Enter)")
-        self._send_btn.clicked.connect(self._send_message)
-        actions.addWidget(self._send_btn)
-
-        self._shell_exit_hint = QPushButton("Sair  ESC", objectName="ghostBtn")
-        self._shell_exit_hint.setVisible(False)
-        self._shell_exit_hint.clicked.connect(lambda: self._set_shell_mode(False))
-        actions.addWidget(self._shell_exit_hint)
-
-        comp_layout.addLayout(actions)
-
-        self._completion_list = QListWidget()
-        self._completion_list.setObjectName("card")
-        self._completion_list.setMaximumHeight(220)
-        self._completion_list.setVisible(False)
-        self._completion_list.itemClicked.connect(self._apply_completion_item)
-        self._completion_list.itemActivated.connect(self._apply_completion_item)
-
-        self._prompt.textChanged.connect(self._on_prompt_changed)
-
-        wrapper = QWidget()
-        w_layout = QVBoxLayout(wrapper)
-        w_layout.setContentsMargins(0, 0, 0, 0)
-        w_layout.setSpacing(6)
-        w_layout.addWidget(self._completion_list)
-        w_layout.addWidget(composer)
-        return wrapper
+        self._composer.build()
+        return self._composer_widget
 
     def _build_right_panel(self) -> QFrame:
         panel = QFrame(objectName="rightPanel")
@@ -1458,26 +1391,7 @@ class LothyrMainWindow(QMainWindow):
         self._completion_list.setVisible(False)
 
     def _populate_slash_completions(self, query: str) -> None:
-        commands = (
-            ("/new", "Iniciar uma nova sessão"),
-            ("/vault", "Listar notas disponíveis no Vault XDG"),
-            ("/history", "Abrir histórico de chats"),
-            ("/automations", "Abrir tela de automações"),
-            ("/model", "Alternar modelo / provider"),
-            ("/agent", "Alternar agente ativo"),
-            ("/clear", "Limpar texto do campo de envio"),
-        )
-        self._completion_list.clear()
-        for cmd, desc in commands:
-            if query and query not in cmd.lower() and query not in desc.lower():
-                continue
-            item = QListWidgetItem(f"{cmd}   —   {desc}")
-            item.setData(Qt.ItemDataRole.UserRole, cmd)
-            self._completion_list.addItem(item)
-        visible = self._completion_list.count() > 0
-        self._completion_list.setVisible(visible)
-        if visible:
-            self._completion_list.setCurrentRow(0)
+        self._composer.populate_slash_completions(query)
 
     def _populate_at_completions(self, query: str) -> None:
         if not self._vault_note_cache:
@@ -1511,72 +1425,13 @@ class LothyrMainWindow(QMainWindow):
             self._completion_list.setCurrentRow(0)
 
     def _apply_completion_item(self, item: QListWidgetItem) -> None:
-        value = item.data(Qt.ItemDataRole.UserRole)
-        if not isinstance(value, str):
-            return
-        self._completion_list.setVisible(False)
-        if self._completion_mode == "/":
-            self._prompt.clear()
-            if value == "/new":
-                self._new_session()
-            elif value == "/vault":
-                self._show_vault_notes()
-            elif value == "/history":
-                self._show_history_page()
-            elif value == "/automations":
-                self._show_automations_page()
-            elif value == "/model":
-                self._open_model_menu()
-            elif value == "/agent":
-                self._open_agent_menu()
-            elif value == "/clear":
-                self._prompt.clear()
-            return
-
-        if self._completion_mode == "@":
-            raw = self._prompt.toPlainText()
-            at_idx = raw.rfind("@")
-            prefix = raw[:at_idx] if at_idx != -1 else raw
-            self._prompt.setPlainText(f"{prefix}{value} ")
-            cursor = self._prompt.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            self._prompt.setTextCursor(cursor)
-            self._prompt.setFocus()
+        self._composer.apply_completion_item(item)
 
     def _run_shell_command(self, cmd: str) -> None:
-        if not self._session_started:
-            self._chat_title = _title_from_query(f"$ {cmd}")
-            self._title_lbl.setText(self._chat_title)
-            self._session_started = True
-            self._save_active_session_state()
-            self._refresh_sidebar_sessions()
-            self._render_tabs()
-            self._enter_chat_mode()
-
-        safe_cmd = html.escape(cmd)
-        self._append_html(
-            f'<div style="background:{self._palette.surface_alt}; padding:8px 10px; '
-            f'border-radius:8px; margin:8px 0; font-family:monospace;">'
-            f'<b style="color:{self._palette.accent};">$ {safe_cmd}</b>'
-            f'<pre style="margin:6px 0 4px 0; white-space:pre-wrap;">Executando...</pre>'
-            f'</div>'
-        )
-
-        self._worker = ShellWorker(cmd, cwd=self._workspace_dir)
-        self._worker.output_ready.connect(self._on_shell_output_ready)
-        self._worker.finished.connect(lambda: self._set_busy(False))
-        self._worker.start()
+        self._composer.run_shell_command(cmd)
 
     def _on_shell_output_ready(self, output: str, exit_code: int) -> None:
-        safe_out = html.escape(output.rstrip() or "(sem saída)")
-        color = self._palette.success if exit_code == 0 else self._palette.error
-        self._append_html(
-            f'<div style="background:{self._palette.surface_alt}; padding:8px 10px; '
-            f'border-radius:8px; margin:8px 0; font-family:monospace;">'
-            f'<pre style="margin:6px 0 4px 0; white-space:pre-wrap;">{safe_out}</pre>'
-            f'<span style="color:{color}; font-size:11px;">exit {exit_code}</span>'
-            f'</div>'
-        )
+        self._composer.on_shell_output_ready(output, exit_code)
 
     def _format_model_btn_label(self) -> str:
         spec = _model_spec_by_id(self._current_model)
@@ -1802,63 +1657,7 @@ class LothyrMainWindow(QMainWindow):
         self._append_system(f"Notas no vault ({len(notes)}): {', '.join(notes)}")
 
     def _send_message(self) -> None:
-        if self._worker is not None and self._worker.isRunning():
-            return
-        query = self._prompt.toPlainText().strip()
-        if not query:
-            return
-        self._prompt.clear()
-        self._completion_list.setVisible(False)
-        if self._shell_mode:
-            self._run_shell_command(query)
-            return
-
-        if not self._session_started:
-            self._chat_title = _title_from_query(query)
-            self._title_lbl.setText(self._chat_title)
-            self._session_started = True
-            self._save_active_session_state()
-            self._refresh_sidebar_sessions()
-            self._render_tabs()
-            self._enter_chat_mode()
-
-        now_str = datetime.now().strftime("%H:%M")
-        self._turn_start_time = time.monotonic()
-        self._activity_counts = {"search": 0, "web": 0, "tool": 0}
-        self._active_assistant_bubble = None
-        bubble = MessageBubble(
-            is_user=True,
-            palette=self._palette,
-            on_copy=self._copy_raw_text,
-            parent=self._messages_col,
-        )
-        bubble.set_user_text(query, f"Hoje, {now_str}")
-        self._insert_message_bubble(bubble)
-
-        self._current_reply = ""
-        self._turn_prefix_inserted = False
-        self._set_busy(True)
-
-        worker = TurnWorker(
-            query,
-            agent_name=self._current_model,
-            cwd=self._workspace_dir,
-            connected=getattr(self, "_connected_session", None),
-            reasoning=self._current_reasoning,
-        )
-        if hasattr(worker, 'activity_steps_updated'):
-            worker.activity_steps_updated.connect(self._on_activity_steps_updated)
-        elif hasattr(worker, 'activity_updated'):
-            worker.activity_updated.connect(self._on_activity_updated)
-        worker.sources_ready.connect(self._on_sources_ready)
-        worker.delta_received.connect(self._on_delta)
-        worker.turn_finished.connect(self._on_finished)
-        worker.turn_cancelled.connect(self._on_cancelled)
-        worker.turn_failed.connect(self._on_failed)
-        worker.finished.connect(lambda: self._set_busy(False))
-        worker.finished.connect(self._persist_worker_session)
-        self._worker = worker
-        worker.start()
+        self._composer.send_message()
 
     def _persist_worker_session(self, worker: TurnWorker) -> None:
         """Guarda a sessão do agente entre turnos para reutilização."""
@@ -1874,29 +1673,13 @@ class LothyrMainWindow(QMainWindow):
         self._refresh_agent_tree(busy=busy)
 
     def _copy_raw_text(self, raw: str) -> None:
-        QApplication.clipboard().setText(raw)
-        self._status_lbl.setText("Copiado")
+        self._composer.copy_raw_text(raw)
 
     def _insert_message_bubble(self, bubble: MessageBubble) -> None:
-        self._ensure_chat_view()
-        count = self._messages_layout.count()
-        idx = max(0, count - 1)
-        self._messages_layout.insertWidget(idx, bubble)
-        fade_in_widget(bubble, duration=200, parent=self)
-        QTimer.singleShot(
-            0,
-            lambda: self._chat_scroll.verticalScrollBar().setValue(
-                self._chat_scroll.verticalScrollBar().maximum()
-            ),
-        )
+        self._composer.insert_message_bubble(bubble)
 
     def _clear_message_bubbles(self) -> None:
-        self._active_assistant_bubble = None
-        while self._messages_layout.count() > 1:
-            item = self._messages_layout.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.deleteLater()
+        self._composer.clear_message_bubbles()
 
 
     def _on_activity_steps_updated(self, steps: list[dict[str, str]]) -> None:
@@ -1961,18 +1744,7 @@ class LothyrMainWindow(QMainWindow):
         self._active_assistant_bubble.set_thought(label)
 
     def _on_sources_ready(self, sources: list[str], ctx_pct: int) -> None:
-        self._sources_list.clear()
-        for src in sources:
-            self._sources_list.addItem(src)
-        self._ctx_pct = ctx_pct
-        self._ctx_bar.setValue(ctx_pct)
-        self._ctx_label.setText(f"Contexto: {ctx_pct}%")
-        self._collapsed_ctx_btn.setText(f"○ {ctx_pct}%")
-        self._has_active_context = bool(sources)
-        self._refresh_agent_tree(busy=bool(self._worker and self._worker.isRunning()))
-        if sources:
-            self._append_system(f"[fontes: {', '.join(sources)}]")
-        self._save_active_session_state()
+        self._composer.on_sources_ready(sources, ctx_pct)
 
     def _ensure_reply_prefix(self) -> None:
         if not self._turn_prefix_inserted:
@@ -2005,68 +1777,19 @@ class LothyrMainWindow(QMainWindow):
         )
 
     def _on_delta(self, delta: str) -> None:
-        if not hasattr(self, "_current_reply_rendered"):
-            self._current_reply_rendered = ""
-        self._current_reply += delta
-        self._typing_buffer += delta
-        if not self._typing_timer.isActive():
-            self._typing_timer.start()
+        self._composer.on_delta(delta)
 
     def _on_finished(self, content: str) -> None:
-        self._typing_timer.stop()
-        self._typing_buffer = ""
-        final_text = content or self._current_reply
-        if not final_text:
-            if self._active_assistant_bubble is not None:
-                self._active_assistant_bubble.set_thought("")
-            return
-        elapsed = max(0.1, time.monotonic() - self._turn_start_time) if self._turn_start_time else 0.1
-        est_tokens = max(1, len(final_text) / 4.0)
-        tok_s = est_tokens / elapsed
-        spec = _model_spec_by_id(self._current_model)
-        meta_line = f"{spec.label} · {elapsed:.1f}s · {tok_s:.1f} tok/s"
-        if self._active_assistant_bubble is None:
-            self._active_assistant_bubble = MessageBubble(
-                is_user=False,
-                palette=self._palette,
-                on_copy=self._copy_raw_text,
-                parent=self._messages_col,
-            )
-            self._insert_message_bubble(self._active_assistant_bubble)
-        self._active_assistant_bubble.set_thought("")
-        self._active_assistant_bubble.set_assistant_content(
-            final_text,
-            self._markdown_to_html(final_text),
-            meta_line,
-        )
-        self._current_reply_rendered = ""
-        self._active_assistant_bubble = None
-        self._save_active_session_state()
+        self._composer.on_finished(content)
 
     def _on_cancelled(self) -> None:
-        if self._active_assistant_bubble is not None:
-            self._active_assistant_bubble.set_thought("")
-        self._append_html(
-            f'<div style="color:{self._palette.warning}; margin:4px 0;">[turno cancelado]</div>'
-        )
+        self._composer.on_cancelled()
 
     def _on_failed(self, message: str) -> None:
-        if self._active_assistant_bubble is not None:
-            self._active_assistant_bubble.set_thought("")
-        safe = html.escape(message)
-        self._append_html(
-            f'<div style="color:{self._palette.error}; margin:4px 0;">Erro: {safe}</div>'
-        )
+        self._composer.on_failed(message)
 
     def _cancel_turn(self) -> None:
-        if self._completion_list.isVisible():
-            self._completion_list.setVisible(False)
-            return
-        if self._shell_mode:
-            self._set_shell_mode(False)
-            return
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel_turn()
+        self._composer.cancel_turn()
 
 
 def run_desktop_app(*, theme_name: str | None = None) -> int:
