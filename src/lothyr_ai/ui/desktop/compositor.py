@@ -12,10 +12,23 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTextCursor, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
-from lothyr_ai.context.runtime import KnowledgeStoreError, open_knowledge_runtime
+from lothyr_ai.context.knowledge_store import KnowledgeStoreError
+from lothyr_ai.context.runtime import open_knowledge_runtime
 from lothyr_ai.ui.desktop.animations import fade_in_widget
 from lothyr_ai.ui.desktop.message_bubble import MessageBubble
 from lothyr_ai.ui.desktop.worker import ShellWorker, TurnWorker
@@ -24,15 +37,101 @@ if TYPE_CHECKING:
     from lothyr_ai.ui.desktop.main_window import LothyrMainWindow
 
 
+def html_escape(text: str) -> str:
+    return html.escape(text)
+
+
+def _model_spec_by_id(model_id: str) -> object:
+    """Importação tardia para evitar ciclo com main_window."""
+    from lothyr_ai.ui.desktop.main_window import _model_spec_by_id as _msb
+
+    return _msb(model_id)
+
+
 class ChatComposer:
     """Encapsula a área de entrada de mensagem e lógica de envio/cancelamento."""
 
     def __init__(self, window: LothyrMainWindow) -> None:
         self._w = window
+        self._composer_widget = None
 
     # ------------------------------------------------------------------
     # UI construction (called by MainWindow._build_composer)
     # ------------------------------------------------------------------
+
+    def build(self) -> None:
+        """Constrói a UI do compositor como atributos da window."""
+        w = self._w
+
+        composer = QFrame(objectName="composer")
+        comp_layout = QVBoxLayout(composer)
+        comp_layout.setContentsMargins(12, 10, 10, 8)
+        comp_layout.setSpacing(6)
+
+        w._prompt = QTextEdit(objectName="promptInput")
+        w._prompt.setPlaceholderText("Peça algo, / para comandos, @ para contexto...")
+        w._prompt.setFixedHeight(58)
+        comp_layout.addWidget(w._prompt)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(4)
+
+        w._plus_btn = QPushButton("+", objectName="ghostBtn")
+        w._plus_btn.setToolTip("Anexar arquivo ou inserir comando (Ctrl+U)")
+        w._plus_btn.clicked.connect(w._open_plus_menu)
+        actions.addWidget(w._plus_btn)
+
+        agent = w._current_agent()
+        w._agent_btn = QPushButton(
+            f"{agent.name if agent else 'Agente'} ▾", objectName="ghostBtn"
+        )
+        w._agent_btn.setToolTip("Selecionar agente para esta sessão")
+        w._agent_btn.clicked.connect(w._open_agent_menu)
+        actions.addWidget(w._agent_btn)
+
+        w._model_btn = QPushButton(w._format_model_btn_label(), objectName="modelBtn")
+        w._model_btn.setToolTip("Selecionar modelo / provider")
+        w._model_btn.clicked.connect(w._open_model_menu)
+        actions.addWidget(w._model_btn)
+
+        w._status_lbl = QLabel("", objectName="muted")
+        actions.addWidget(w._status_lbl)
+        actions.addStretch(1)
+
+        w._stop_btn = QPushButton("■ Parar", objectName="ghostBtn")
+        w._stop_btn.setVisible(False)
+        w._stop_btn.clicked.connect(w._cancel_turn)
+        actions.addWidget(w._stop_btn)
+
+        w._send_btn = QPushButton("↑", objectName="sendIconBtn")
+        w._send_btn.setToolTip("Enviar (Ctrl+Enter)")
+        w._send_btn.clicked.connect(w._send_message)
+        actions.addWidget(w._send_btn)
+
+        w._shell_exit_hint = QPushButton("Sair  ESC", objectName="ghostBtn")
+        w._shell_exit_hint.setVisible(False)
+        w._shell_exit_hint.clicked.connect(lambda: w._set_shell_mode(False))
+        actions.addWidget(w._shell_exit_hint)
+
+        comp_layout.addLayout(actions)
+
+        w._completion_list = QListWidget()
+        w._completion_list.setObjectName("card")
+        w._completion_list.setMaximumHeight(220)
+        w._completion_list.setVisible(False)
+        w._completion_list.itemClicked.connect(w._apply_completion_item)
+        w._completion_list.itemActivated.connect(w._apply_completion_item)
+
+        w._prompt.textChanged.connect(w._on_prompt_changed)
+
+        wrapper = QWidget()
+        w_layout = QVBoxLayout(wrapper)
+        w_layout.setContentsMargins(0, 0, 0, 0)
+        w_layout.setSpacing(6)
+        w_layout.addWidget(w._completion_list)
+        w_layout.addWidget(composer)
+
+        w._composer_widget = wrapper
 
     # ------------------------------------------------------------------
     # Prompt handling
@@ -56,7 +155,7 @@ class ChatComposer:
 
         at_idx = raw.rfind("@")
         if at_idx != -1 and (at_idx == 0 or raw[at_idx - 1].isspace()):
-            token = raw[at_idx + 1:]
+            token = raw[at_idx + 1 :]
             if " " not in token and "\n" not in token:
                 w._completion_mode = "@"
                 w._populate_at_completions(token.lower())
@@ -244,7 +343,7 @@ class ChatComposer:
         w._append_html(
             f'<div style="background:{w._palette.surface_alt}; padding:8px 10px; '
             f'border-radius:8px; margin:8px 0; font-family:monospace;">'
-            f'<b style="color:{w._palette.accent};\">$ {safe_cmd}</b>'
+            f'<b style="color:{w._palette.accent};">$ {safe_cmd}</b>'
             f'<pre style="margin:6px 0 4px 0; white-space:pre-wrap;">Executando...</pre>'
             f'</div>'
         )
@@ -385,25 +484,3 @@ class ChatComposer:
             w_item = item.widget()
             if w_item is not None:
                 w_item.deleteLater()
-
-
-def html_escape(text: str) -> str:
-
-    return html.escape(text)
-
-
-def time_monotonic() -> float:
-    import time
-
-    return time.monotonic()
-
-
-# Importação tardia para evitar ciclo com main_window
-def _model_spec_by_id(model_id: str):
-    from lothyr_ai.ui.desktop.main_window import _model_spec_by_id as _msb
-
-    return _msb(model_id)
-
-
-
-from PySide6.QtWidgets import QListWidgetItem
