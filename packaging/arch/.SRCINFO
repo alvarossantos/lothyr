@@ -1,0 +1,19 @@
+pkgbase = lothyr
+	pkgdesc = AI desktop agent UI with opt-in Hermes Gateway and isolated vault
+	pkgver = 1.1.0
+	pkgrel = 1
+	url = https://github.com/alvarossantos/lothyr
+	arch = any
+	license = MIT
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-wheel
+	makedepends = python-hatchling
+	depends = python
+	depends = pyside6
+	depends = python-textual
+	depends = python-rich
+	source = lothyr-1.1.0.tar.gz::https://github.com/alvarossantos/lothyr/archive/refs/tags/v1.1.0.tar.gz
+	sha256sums = dad1aa974b37590f5fedef01c78a92b8d52d46cc49747a9a07ff8dc8d1d57069
+
+pkgname = lothyr
