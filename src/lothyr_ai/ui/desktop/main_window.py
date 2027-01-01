@@ -1429,7 +1429,7 @@ class LothyrMainWindow(QMainWindow):
         self._session_started = False
         self._left_panel.setVisible(False)
         self._right_panel.setVisible(False)
-        self._top_bar.setVisible(False)
+        self._top_bar.setVisible(True)
         self._chat_composer_slot.removeWidget(self._composer_widget)
         self._welcome_composer_slot.addWidget(self._composer_widget)
         self._stack.setCurrentIndex(0)
