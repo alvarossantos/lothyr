@@ -34,6 +34,8 @@ classifiers = [
 ]
 dependencies = [
     "PySide6>=6.6",
+    "textual>=0.80",
+    "rich>=13.0",
 ]
 
 [project.optional-dependencies]
