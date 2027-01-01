@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -113,7 +113,13 @@ class MemoryGraphPanel(QWidget):
 
     O ``vault_dir`` é passado para o ``MemoryGraphWidget`` para isolamento
     em testes (tmp_path), evitando dependência do XDG real do usuário.
+
+    Sinais:
+        note_selected(str): emitido quando um nó do grafo é selecionado,
+            passando o caminho da nota.
     """
+
+    note_selected = Signal(str)
 
     def __init__(
         self,
@@ -155,3 +161,7 @@ class MemoryGraphPanel(QWidget):
         )
         sub.setStyleSheet(f"font-size: 11px; color: {self._palette.muted};")
         layout.addWidget(sub)
+
+    def select_note(self, note_path: str) -> None:
+        """Emite o sinal de seleção de nota para navegação cruzada."""
+        self.note_selected.emit(note_path)

@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -35,7 +35,14 @@ if True:
 
 
 class PermissionCard(QFrame):
-    """Cartão de permissão para solicitações de aprovação de ação."""
+    """Cartão de permissão para solicitações de aprovação de ação.
+
+    Sinais:
+        decision_recorded(str, str): emitido quando uma decisão é tomada
+            (aprovar/rejeitar/timeout), passando o action_id e a decisão.
+    """
+
+    decision_recorded = Signal(str, str)
 
     def __init__(
         self,
@@ -210,10 +217,12 @@ class PermissionCard(QFrame):
         self._timeout_tick.stop()
         self._timeout_timer.stop()
         self._send_approval_decision(ApprovalDecision.APPROVED)
+        self.decision_recorded.emit(self._action_id, "approved")
         self.deleteLater()
 
     def reject_action(self) -> None:
         self._timeout_tick.stop()
         self._timeout_timer.stop()
         self._send_approval_decision(ApprovalDecision.REJECTED)
+        self.decision_recorded.emit(self._action_id, "rejected")
         self.deleteLater()

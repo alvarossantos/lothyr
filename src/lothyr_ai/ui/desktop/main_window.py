@@ -427,6 +427,13 @@ class LothyrMainWindow(QMainWindow):
         )
         self._main_stack.addWidget(self._terminal_panel)
 
+        # Navegação cruzada entre telas do Figma (PR 037)
+        self._memory_graph.note_selected.connect(self._on_memory_graph_note_selected)
+        self._permission_card.decision_recorded.connect(
+            self._on_permission_decision_recorded
+        )
+        self._terminal_panel.cwd_changed.connect(self._on_terminal_cwd_changed)
+
         outer.addWidget(self._main_stack, stretch=1)
 
         QShortcut(QKeySequence("Escape"), self, activated=self._cancel_turn)
@@ -992,6 +999,34 @@ class LothyrMainWindow(QMainWindow):
 
     def _show_terminal_view(self) -> None:
         self._set_nav_active(self._VIEW_TERMINAL)
+
+    # ------------------------------------------------------------------
+    # Navegação cruzada entre telas do Figma (PR 037)
+    # ------------------------------------------------------------------
+
+    def _on_memory_graph_note_selected(self, note_path: str) -> None:
+        """Ao selecionar um nó do grafo, foca a KnowledgeView e abre a nota."""
+        # Garante que a nota existe no vault isolado antes de abrir
+        note_path_obj = Path(note_path)
+        if not note_path_obj.exists():
+            return
+        self._show_knowledge_view()
+        self._knowledge_view.open_note(note_path)
+
+    def _on_permission_decision_recorded(
+        self, action_id: str, decision: str
+    ) -> None:
+        """Reflete a decisão de permissão no histórico da ApprovalsView."""
+        self._approvals_view.record_decision(action_id, decision)
+        # Volta para a view de aprovações para o usuário ver o histórico
+        self._show_approvals_view()
+
+    def _on_terminal_cwd_changed(self, cwd: Path | None) -> None:
+        """Sincroniza o cwd do terminal com o workspace da MainWindow."""
+        if cwd is not None:
+            self._workspace_dir = cwd
+            self._project_path_lbl.setText(_short_path(cwd))
+
 
     def _refresh_history_projects(self) -> None:
         self._history_projects_list.clear()

@@ -277,6 +277,23 @@ class ApprovalsView(QWidget):
         self._status_lbl.setText(f"Decisão '{decision}' enviada para {request_id}.")
         self._refresh()
 
+    def record_decision(self, action_id: str, decision: str) -> None:
+        """Registra uma decisão de permissão no histórico de aprovações.
+
+        Usado para navegação cruzada (ex.: decisão tomada no PermissionCard
+        reflete na tela de aprovações).
+        """
+        display_decision = "aprovada" if decision == "approve" else "rejeitada"
+        self._status_lbl.setText(
+            f"Decisão '{display_decision}' registrada para {action_id}."
+        )
+        # Tenta destacar o item correspondente na lista, se existir
+        for i in range(self._approvals_list.count()):
+            item = self._approvals_list.item(i)
+            if item.data(Qt.ItemDataRole.UserRole) == action_id:
+                self._approvals_list.setCurrentItem(item)
+                break
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
