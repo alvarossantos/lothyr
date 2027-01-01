@@ -25,7 +25,7 @@ def test_knowledge_view_empty_state(tmp_path: Path, app) -> None:
     view.show()
 
     assert view._notes_list.count() == 0
-    assert "Nenhuma nota encontrada" in view._status_lbl.text()
+    assert "Nenhuma nota encontrada" in view._state_view._title_lbl.text()
 
 
 def test_knowledge_view_write_and_read(tmp_path: Path, app) -> None:
@@ -62,7 +62,7 @@ def test_knowledge_view_read_note_content(tmp_path: Path, app) -> None:
 
     assert view._content_text.isVisible()
     assert "Conteúdo da nota" in view._content_text.text()
-    assert view._empty_state.isHidden()
+    assert view._state_view.isHidden()
 
 
 def test_knowledge_view_invalid_path_raises(tmp_path: Path, app) -> None:
@@ -99,4 +99,4 @@ def test_knowledge_view_store_error(monkeypatch, tmp_path: Path, app) -> None:
     view.show()
     view.refresh()
 
-    assert "Não foi possível listar notas" in view._empty_state.text()
+    assert "Não foi possível listar notas" in view._state_view._title_lbl.text()

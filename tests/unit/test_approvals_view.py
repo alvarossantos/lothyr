@@ -53,7 +53,8 @@ def test_approvals_view_disabled(app) -> None:
     view = ApprovalsView(bridge=bridge)
     view.show()
 
-    assert view._status_lbl.text() == "QuietBridge não está disponível."
+    assert view._state_view._title_lbl.text() == "QuietBridge não está disponível."
+    assert view._state_view.isVisible()
     assert view._approve_btn.isEnabled() is False
     assert view._deny_btn.isEnabled() is False
 

@@ -29,6 +29,7 @@ from lothyr_ai.context.quiet_bridge import (
     QuietUnavailableError,
 )
 from lothyr_ai.ui.desktop.animations import fade_in_widget
+from lothyr_ai.ui.desktop.state_view import StateView
 from lothyr_ai.ui.desktop.theme import resolve_desktop_palette
 
 
@@ -82,6 +83,14 @@ class ApprovalsView(QWidget):
         self._approvals_list.setObjectName("approvalsList")
         layout.addWidget(self._approvals_list, stretch=1)
 
+        # Estado vazio/erro/desabilitado (único visível por vez)
+        self._state_view = StateView.empty(
+            "Nenhuma aprovação pendente.",
+            palette=self._palette,
+        )
+        self._state_view.hide()
+        layout.addWidget(self._state_view)
+
         # Ações
         actions = QFrame()
         actions.setObjectName("card")
@@ -103,7 +112,7 @@ class ApprovalsView(QWidget):
         actions_layout.addStretch(1)
         layout.addWidget(actions)
 
-        # Status
+        # Barra de status
         self._status_lbl = QLabel()
         self._status_lbl.setObjectName("muted")
         layout.addWidget(self._status_lbl)
@@ -126,7 +135,12 @@ class ApprovalsView(QWidget):
         self._status_lbl.setText("")
 
         if not self._bridge.is_available:
-            self._status_lbl.setText("QuietBridge não está disponível.")
+            self._state_view.set_state(
+                "disabled",
+                "QuietBridge não está disponível.",
+            )
+            self._state_view.show()
+            self._approvals_list.hide()
             self._approve_btn.setEnabled(False)
             self._deny_btn.setEnabled(False)
             return
@@ -137,17 +151,33 @@ class ApprovalsView(QWidget):
             # list_pending_approvals() ou similar.
             result = self._bridge.run("approvals/list", check=False)
         except QuietUnavailableError:
-            self._status_lbl.setText("Gateway Hermes não disponível.")
+            self._state_view.set_state(
+                "error",
+                "Gateway Hermes não disponível.",
+            )
+            self._state_view.show()
+            self._approvals_list.hide()
             self._approve_btn.setEnabled(False)
             self._deny_btn.setEnabled(False)
             return
         except Exception:  # noqa: BLE001 - erro de rede/protocolo
-            self._status_lbl.setText("Erro ao consultar aprovações.")
+            self._state_view.set_state(
+                "error",
+                "Erro ao consultar aprovações.",
+            )
+            self._state_view.show()
+            self._approvals_list.hide()
             self._approve_btn.setEnabled(False)
             self._deny_btn.setEnabled(False)
             return
 
         if not result.stdout.strip():
+            self._state_view.set_state(
+                "empty",
+                "Nenhuma aprovação pendente.",
+            )
+            self._state_view.show()
+            self._approvals_list.hide()
             self._status_lbl.setText("Nenhuma aprovação pendente.")
             return
 
@@ -160,6 +190,8 @@ class ApprovalsView(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, line)  # UserRole = request id
             self._approvals_list.addItem(item)
 
+        self._state_view.hide()
+        self._approvals_list.show()
         self._status_lbl.setText(f"{self._approvals_list.count()} aprovação(ões) pendente(s).")
 
     def _on_approve(self) -> None:
@@ -175,7 +207,7 @@ class ApprovalsView(QWidget):
         item = self._approvals_list.currentItem()
         if not item:
             return
-        request_id = item.data(1)
+        request_id = item.data(Qt.ItemDataRole.UserRole)
         self._send_decision(request_id, "deny")
 
     def _send_decision(self, request_id: str, decision: str) -> None:

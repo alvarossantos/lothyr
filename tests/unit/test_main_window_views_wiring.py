@@ -107,7 +107,7 @@ def test_gateway_view_disabled_by_default(app, tmp_path: Path) -> None:
     win = _make_window(tmp_path)
 
     win._show_gateway_view()
-    assert win._gateway_status_view._status_text.text() == "Desabilitado"
+    assert win._gateway_status_view._state_view._title_lbl.text() == "Desabilitado"
     assert win._gateway_status_view._enable_hint.isVisible()
 
 
@@ -209,7 +209,7 @@ def test_gateway_retry_count_resets_on_success(app, tmp_path: Path) -> None:
 
     # __init__ já chama _refresh() com falha
     assert win._gateway_status_view.retry_count() == 1
-    assert win._gateway_status_view._status_text.text() == "Offline"
+    assert win._gateway_status_view._state_view._title_lbl.text() == "Offline"
 
     # Recupera: cliente começa a retornar ok
     client._fail = False
@@ -242,7 +242,7 @@ def test_e2e_navigate_three_views_preserves_state(app, tmp_path: Path) -> None:
     # GatewayView: exibe desabilitado sem rede
     win._show_gateway_view()
     assert win._main_stack.currentIndex() == win._VIEW_GATEWAY
-    assert win._gateway_status_view._status_text.text() == "Desabilitado"
+    assert win._gateway_status_view._state_view._title_lbl.text() == "Desabilitado"
 
     # Volta para KnowledgeView: estado preservado
     win._show_knowledge_view()

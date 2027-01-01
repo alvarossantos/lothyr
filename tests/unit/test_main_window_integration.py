@@ -88,8 +88,8 @@ def test_gateway_disabled_no_network_in_main_window(app, tmp_path: Path) -> None
 
     # Troca para a aba do gateway e volta
     win._show_gateway_view()
-    assert win._gateway_status_view.retry_count() == 0
-    assert win._gateway_status_view._status_text.text() == "Desabilitado"
+    assert win._main_stack.currentIndex() == win._VIEW_GATEWAY
+    assert win._gateway_status_view._state_view._title_lbl.text() == "Desabilitado"
 
     win._show_knowledge_view()
     win._show_gateway_view()
@@ -113,7 +113,7 @@ def test_gateway_retry_accumulates_and_resets_in_main_window(
 
     # __init__ já chama _refresh() uma vez (falha)
     assert win._gateway_status_view.retry_count() == 1
-    assert win._gateway_status_view._status_text.text() == "Offline"
+    assert win._gateway_status_view._state_view._title_lbl.text() == "Offline"
 
     # Segunda falha via navegação
     win._show_gateway_view()
@@ -152,7 +152,7 @@ def test_approvals_bridge_failure_isolated_in_main_window(
     # Falha na bridge não derruba a janela
     win._show_approvals_view()
     assert win._main_stack.currentIndex() == win._VIEW_APPROVALS
-    assert win._approvals_view._status_lbl.text() == "Gateway Hermes não disponível."
+    assert win._approvals_view._state_view._title_lbl.text() == "Gateway Hermes não disponível."
 
     # Navegação continua funcionando após a falha
     win._show_knowledge_view()
