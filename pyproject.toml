@@ -4,16 +4,39 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lothyr-ai"
-version = "0.1.0"
+version = "1.0.0"
 description = "Desktop orchestration application for AI agents and model providers"
 readme = "README.md"
 requires-python = ">=3.11"
+authors = [
+    {name = "Alvaro Santos", email = "alvaroguimaraessantos@gmail.com"},
+]
+license = {text = "MIT"}
+keywords = [
+    "lothyr",
+    "ai",
+    "agent",
+    "orchestration",
+    "desktop",
+    "providers",
+    "mcp",
+    "hermes",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Desktop Environment",
+]
 dependencies = [
-    "textual>=8.2.8",
+    "PySide6>=6.6",
 ]
 
 [project.optional-dependencies]
-desktop = ["PySide6>=6.7"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 
 [project.scripts]

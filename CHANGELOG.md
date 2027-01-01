@@ -2,15 +2,132 @@
 
 ## [v1.0.0] — 2026-12-31
 
-Ciclo completo de estabilização da base do LOTHYR. Todas as PRs mergadas na `main`, árvore limpa, `ruff` sem pendências.
+Ciclo completo de estabilização da base do LOTHYR. Todas as PRs 002–025 mergadas na `main`, árvore limpa, `ruff` sem pendências.
 
-### HEAD: `87284b3` — Merge feat/018-ui-error-edge-cases
+### HEAD: `4ec94a4` — Merge feat/025-post-release-hardening
 
 ### Validação final
-- **Testes:** 541 passing, 0 failures, 0 skips
+- **Testes:** 568 passing, 0 failures, 0 skips
 - **Ruff:** All checks passed
 - **Branches:** apenas `main`
 - **Árvore:** limpa
+- **CI:** `.github/workflows/ci.yml` ativo (ruff + pytest + screenshot automation + secret scan)
+- **Tags:** `v1.0.0` pendente de publicação
+
+---
+
+## PR 025 — feat/025-post-release-hardening (`3016059`)
+
+Retry com backoff exponencial no Hermes Gateway + isolamento de estado ao trocar de aba.
+
+### Mudanças
+- `HermesGatewayClient.probe_with_retry()`: retry com backoff exponencial (`base_delay_s * 2^attempt`), `retry_count` rastreado em `HermesGatewayStatus`
+- `ProviderRegistry.discovery_enabled()`: retorna ids de provedores com descoberta habilitada
+- `ProvidersView.reset_state()` e `McpGovernanceView.reset_state()`: limpam lista/estado ao sair da aba
+- `MainWindow._set_nav_active()`: chama `reset_state()` na view que está saindo, evitando vazamento de informações entre abas
+
+### Novos testes (6)
+- Gateway: transient error + tab switch (retry acumula e reseta)
+- ProvidersView: reset de estado ao trocar de aba
+- McpGovernanceView: reset de estado ao trocar de aba
+- ProvidersView: discovery_enabled=False por padrão
+- McpGovernanceView: allow/deny UI com conexão ativa
+
+---
+
+## PR 024 — feat/024-post-release-hardening (`0b5c147`)
+
+Testes de edge case pós-release.
+
+### Novos testes (10)
+**ProvidersView:**
+- `discovery_enabled=False` por padrão
+- Credenciais mascaradas (`***`) no tooltip, nunca valor bruto
+- Estado vazio não exibe variáveis de ambiente nem credenciais
+
+**McpGovernanceView:**
+- deny → reject → reload → reconnect ciclo completo
+- close_all_connections limpa estado ativo
+- UI isola falhas de ação sem vazar stacktrace
+
+**CI:**
+- Workflow existe com ruff + pytest + offscreen
+- Screenshots dir contém todos os 5 PNGs esperados
+
+---
+
+## PR 023 — feat/023-ci-pipeline (`88321b7`)
+
+Pipeline de CI/CD no GitHub Actions.
+
+### Mudanças
+- `.github/workflows/ci.yml`: ruff check, pytest (QT_QPA_PLATFORM=offscreen), captura de screenshots, validação de integridade dos PNGs, varredura de rede/secrets
+- `requirements.txt`: pytest, ruff, PySide6
+
+---
+
+## PR 022 — feat/022-ui-visual-polish (`bf4d372`)
+
+Padronização de estados da UI com `StateView` unificado.
+
+### Mudanças
+- `src/lothyr_ai/ui/desktop/state_view.py`: novo componente `StateView` com estados vazio/carregando/erro/desabilitado, ícone colorido, título e descrição
+- Refatoração de `KnowledgeView`, `ApprovalsView`, `GatewayStatusView`, `ProvidersView`, `McpGovernanceView` para usar `StateView`
+- Estados de erro sanitizados sem vazar segredos ou detalhes internos
+- Opt-in/zero-rede no init preservado
+
+### Novos testes
+- Atualização de todos os testes existentes para usar `_state_view` em vez de `_empty_state`/`_status_lbl`
+
+---
+
+## PR 021 — feat/021-remaining-ui-views (`e9cb0e7` / `0723489`)
+
+Novas páginas de governança na MainWindow.
+
+### Módulos criados
+- `src/lothyr_ai/ui/desktop/providers_view.py`: listagem declarativa de provedores com credenciais mascaradas e discovery opt-in
+- `src/lothyr_ai/ui/desktop/mcp_governance_view.py`: allowlist/denylist, revogar/reativar, close_all_connections com erro isolado
+
+### Wiring na MainWindow
+- Constantes `_VIEW_PROVIDERS = 6`, `_VIEW_MCP_GOVERNANCE = 7`
+- Botões `🔌` (Provedores) e `🔐` (Governança MCP) na chrome bar
+- Métodos `_show_providers_view()` e `_show_mcp_governance_view()`
+- `_set_nav_active()` atualiza 7 botões de navegação
+
+### Novos testes (8)
+- ProvidersView: empty, with providers (masked credentials), discovery count
+- McpGovernanceView: empty, with servers (allow/deny/connected), revoke, reactivate, close all connections
+- tmp_path isolation (não toca no HOME do usuário)
+
+### Screenshots atualizadas
+- 5 PNGs: knowledge_view, approvals_view, gateway_status_view, providers_view, mcp_governance_view
+
+---
+
+## PR 020 — feat/020-ui-screenshot-automation (`ccbdc67`)
+
+Automação de screenshots para as views da UI.
+
+### Mudanças
+- `scripts/capture_ui_screenshots.py`: captura KnowledgeView, ApprovalsView, GatewayStatusView, ProvidersView, McpGovernanceView em modo offscreen (QT_QPA_PLATFORM=offscreen)
+- `tests/unit/test_ui_screenshot_automation.py`: valida que 3→5 PNGs válidos são gerados
+- Screenshots salvas em `docs/screenshots/`
+
+---
+
+## PR 019 — feat/019-ui-docs-and-integration (`12b20c6`)
+
+Documentação e testes de integração da UI.
+
+### Mudanças
+- `README.md`: referência ao CHANGELOG.md, documentação das 3 views iniciais + 2 novas, comportamento opt-in do Hermes Gateway (ADR-0005), uso de vault_dir/tmp_path, checklist de consistência (sem rede automática, config com referência de segredo)
+- `tests/unit/test_main_window_integration.py`: cenários combinados de fluxo e regressão
+
+### Novos testes (5)
+- Gateway + retry_count + tmp_path: enabled=False sem rede; enabled=True com falha transitória acumulando retry_count e resetando após sucesso; estado preservado ao alternar abas
+- ApprovalsView na janela: falha de bridge isolada sem quebrar navegação
+- KnowledgeView na janela: leitura/listagem isolada em tmp_path sem vazar para ~/.config/lothyr/vault
 
 ---
 
@@ -143,9 +260,9 @@ Wiring das 3 novas views na `MainWindow`.
 Novas páginas de interface desktop.
 
 ### Módulos criados
-- `src/lothyr_ai/ui/desktop/knowledge_view.py` — listagem/leitura de notas Markdown do vault com estados vazio/carregando/erro
-- `src/lothyr_ai/ui/desktop/approvals_view.py` — aprovações pendentes via QuietBridge (approve/deny)
-- `src/lothyr_ai/ui/desktop/gateway_status_view.py` — status do Hermes App Server Gateway com estados online/offline/desabilitado
+- `src/lothyr_ai/ui/desktop/knowledge_view.py`: listagem/leitura de notas Markdown do vault com estados vazio/carregando/erro
+- `src/lothyr_ai/ui/desktop/approvals_view.py`: aprovações pendentes via QuietBridge (approve/deny)
+- `src/lothyr_ai/ui/desktop/gateway_status_view.py`: status do Hermes App Server Gateway com estados online/offline/desabilitado
 
 ### Características
 - Reuso das animações e temas existentes (`ui/desktop/animations.py`, `ui/desktop/theme.py`)
@@ -165,10 +282,10 @@ Novas páginas de interface desktop.
 Presets de provedores, client de descoberta e cache de credenciais.
 
 ### Mudanças
-- `src/lothyr_ai/providers/presets.py` — presets para openai, openrouter, litellm (`discovery_enabled=False` por padrão, `env_var` para credenciais)
-- `src/lothyr_ai/providers/config.py` — `ProviderConfig` validação rejeitando chaves sensíveis em `extra` (reusa `CREDENTIAL_KEYS`); `load_providers()` parser
-- `src/lothyr_ai/providers/registry.py` — `ProviderRegistry` com cache TTL-based de credenciais, `invalidate_credential()`, `clear_all_credential_cache()`, `get_masked_credential()`
-- `src/lothyr_ai/providers/discovery.py` — `ProviderDiscoveryClient` com opener injetável (zero rede em testes), cobertura de sucesso, erro de conexão, JSON inválido, resposta não-dict/non-list, HTTP 4xx/5xx, modelos vazios
+- `src/lothyr_ai/providers/presets.py`: presets para openai, openrouter, litellm (`discovery_enabled=False` por padrão, `env_var` para credenciais)
+- `src/lothyr_ai/providers/config.py`: `ProviderConfig` validação rejeitando chaves sensíveis em `extra` (reusa `CREDENTIAL_KEYS`); `load_providers()` parser
+- `src/lothyr_ai/providers/registry.py`: `ProviderRegistry` com cache TTL-based de credenciais, `invalidate_credential()`, `clear_all_credential_cache()`, `get_masked_credential()`
+- `src/lothyr_ai/providers/discovery.py`: `ProviderDiscoveryClient` com opener injetável (zero rede em testes), cobertura de sucesso, erro de conexão, JSON inválido, resposta não-dict/non-list, HTTP 4xx/5xx, modelos vazios
 
 ### Novos testes (24)
 - Presets: defaults, discovery_enabled=False, nenhum segredo em extra
@@ -183,9 +300,9 @@ Presets de provedores, client de descoberta e cache de credenciais.
 Expansão da bridge Hermes Gateway além do `probe()`.
 
 ### Mudanças
-- `HermesGatewayPayload` — contrato tipado para resposta do gateway
-- `GatewayProtocolError` — erro para resposta malformada
-- `HermesGatewayClient.call_gateway()` — chamadas POST para endpoints além do healthcheck
+- `HermesGatewayPayload`: contrato tipado para resposta do gateway
+- `GatewayProtocolError`: erro para resposta malformada
+- `HermesGatewayClient.call_gateway()`: chamadas POST para endpoints além do healthcheck
 - Validação de resposta: 5xx, non-dict, non-list models, malformed JSON retornam `HermesGatewayStatus` sanitizado sem levantar exceção
 - `enabled=False` opt-in (zero rede a menos que explicitamente habilitado)
 
@@ -211,11 +328,11 @@ Expansão da bridge Hermes Gateway além do `probe()`.
 Ciclo completo de governança MCP: allowlist/denylist, revogação, reativação, fechamento de conexões.
 
 ### Mudanças
-- `MCPServerError` — erro explícito para servidor negado ou removido
-- `MCPGovernance.call_server()` — rejeita servidores negados/unregistered com `MCPServerError`
-- `MCPGovernance.revoke_server()` — coloca na denylist, remove do catálogo, fecha conexão ativa
-- `MCPGovernance.reactivate_server()` — remove da denylist, re-adiciona à allowlist, opcionalmente (re)registra config
-- `MCPGovernance.close_all_connections()` — fecha todas as conexões ativas de uma vez
+- `MCPServerError`: erro explícito para servidor negado ou removido
+- `MCPGovernance.call_server()`: rejeita servidores negados/unregistered com `MCPServerError`
+- `MCPGovernance.revoke_server()`: coloca na denylist, remove do catálogo, fecha conexão ativa
+- `MCPGovernance.reactivate_server()`: remove da denylist, re-adiciona à allowlist, opcionalmente (re)registra config
+- `MCPGovernance.close_all_connections()`: fecha todas as conexões ativas de uma vez
 
 ### Ciclo completo coberto por testes
 deny → reject → allow → reload → reconnect, com falhas isoladas e testes de chamada negada.
@@ -227,9 +344,9 @@ deny → reject → allow → reload → reconnect, com falhas isoladas e testes
 Providers: configuração, registro e descoberta.
 
 ### Mudanças
-- `ProviderConfig` — validação rejeitando segredos literais, `discovery_enabled=False` por padrão
-- `ProviderCatalog` / `ProviderRegistry` — resolução de credenciais por referência, `get_masked_credential()`
-- `ProviderDiscoveryClient` — transporte injetável (zero rede nos testes), sucesso, 401/recusa, cache/invalidação
+- `ProviderConfig`: validação rejeitando segredos literais, `discovery_enabled=False` por padrão
+- `ProviderCatalog` / `ProviderRegistry`: resolução de credenciais por referência, `get_masked_credential()`
+- `ProviderDiscoveryClient`: transporte injetável (zero rede nos testes), sucesso, 401/recusa, cache/invalidação
 - Reuso de `CREDENTIAL_KEYS` de `lothyr_ai.config` para validação de segredos
 
 ---
@@ -239,7 +356,7 @@ Providers: configuração, registro e descoberta.
 Hermes Gateway Bridge opt-in (fora do AgentManager ACP, ADR-0005).
 
 ### Mudanças
-- `HermesGatewayClient` — `probe()` com transporte injetável, timeout curto, `GatewayUnavailableError` com saída sanitizada
+- `HermesGatewayClient`: `probe()` com transporte injetável, timeout curto, `GatewayUnavailableError` com saída sanitizada
 - `enabled=False` por padrão (não toca na rede sem opt-in)
 - Modo degradado explícito sem derrubar CLI/GUI
 
@@ -252,8 +369,8 @@ Consolidação de providers, plugins e MCP.
 ### Mudanças
 - Hermes documentado como modo separado (ADR-0005, `defaults.py`)
 - `ProviderConfig` / `ProviderCatalog` com `discovery_enabled=False`
-- `PluginManifest` / `PluginManager` com carregamento explícito, ativação em lote, isolamento de falhas
-- `MCPGovernance` com allowlist/denylist, ciclo de conexão, rejeição explícita para servidores negados
+- `PluginManifest` / `PluginManager`: carregamento explícito, ativação em lote, isolamento de falhas
+- `MCPGovernance`: allowlist/denylist, ciclo de conexão, rejeição explícita para servidores negados
 
 ---
 
@@ -303,4 +420,4 @@ git push origin main --follow-tags
 
 ---
 
-*Este changelog cobre todas as PRs 002–018 entregas na `main`. Cada PR foi validada com suíte verde e `ruff` limpo antes do merge.*
+*Este changelog cobre todas as PRs 002–025 entregas na `main`. Cada PR foi validada com suíte verde e `ruff` limpo antes do merge.*
