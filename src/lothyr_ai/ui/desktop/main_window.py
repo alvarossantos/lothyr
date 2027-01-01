@@ -66,7 +66,11 @@ from lothyr_ai.ui.desktop.panels import build_right_panel, build_sidebar
 from lothyr_ai.ui.desktop.permission_card import PermissionCard
 from lothyr_ai.ui.desktop.providers_view import ProvidersView
 from lothyr_ai.ui.desktop.terminal_panel import TerminalPanel
-from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
+from lothyr_ai.ui.desktop.theme import (
+    DESKTOP_PALETTES,
+    build_stylesheet,
+    resolve_desktop_palette,
+)
 from lothyr_ai.ui.desktop.worker import TurnWorker
 from lothyr_ai.ui.tui import save_theme
 
@@ -265,6 +269,7 @@ class LothyrMainWindow(QMainWindow):
     _VIEW_MEMORY_GRAPH = 9
     _VIEW_BROWSER = 10
     _VIEW_TERMINAL = 11
+    _VIEW_CONFIG = 12
 
     def __init__(self, *, theme_name: str | None = None, vault_dir: Path | None = None) -> None:
         super().__init__()
@@ -436,6 +441,9 @@ class LothyrMainWindow(QMainWindow):
         )
         self._main_stack.addWidget(self._terminal_panel)
 
+        self._config_page = self._build_config_page()
+        self._main_stack.addWidget(self._config_page)
+
         # Navegação cruzada entre telas do Figma (PR 037)
         self._memory_graph.note_selected.connect(self._on_memory_graph_note_selected)
         self._permission_card.decision_recorded.connect(
@@ -453,6 +461,7 @@ class LothyrMainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Alt+S"), self, activated=self._toggle_right_panel)
         QShortcut(QKeySequence("Ctrl+T"), self, activated=self._new_session)
         QShortcut(QKeySequence("Ctrl+U"), self, activated=self._attach_files)
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self._show_config_page)
 
     def _build_chrome_bar(self) -> QFrame:
         bar = QFrame(objectName="sidebarBar")
@@ -547,6 +556,126 @@ class LothyrMainWindow(QMainWindow):
         layout.addWidget(self._right_panel)
         return wrapper
 
+    def _build_config_page(self) -> QWidget:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(48, 36, 48, 36)
+        outer.setSpacing(18)
+
+        header = QHBoxLayout()
+        title = QLabel("Configuração", objectName="pageTitle")
+        header.addWidget(title)
+        header.addStretch(1)
+        outer.addLayout(header)
+
+        # --- Aparência ---
+        apar = QFrame(objectName="card")
+        apar_l = QVBoxLayout(apar)
+        apar_l.setContentsMargins(16, 12, 16, 16)
+        apar_l.setSpacing(8)
+        apar_l.addWidget(QLabel("Aparência", objectName="sectionTitle"))
+        theme_row = QHBoxLayout()
+        theme_row.setSpacing(8)
+        self._theme_buttons: dict[str, QPushButton] = {}
+        for tid in DESKTOP_PALETTES:
+            b = QPushButton(tid, objectName="navBtn")
+            b.setCheckable(True)
+            b.setChecked(tid == self._palette.name)
+            b.setToolTip(f"Tema: {tid}")
+            b.clicked.connect(lambda _c=False, t=tid: self._on_config_theme(t))
+            theme_row.addWidget(b)
+            self._theme_buttons[tid] = b
+        theme_row.addStretch(1)
+        apar_l.addLayout(theme_row)
+        outer.addWidget(apar)
+
+        # --- Padrões (agente / modelo) ---
+        pad = QFrame(objectName="card")
+        pad_l = QVBoxLayout(pad)
+        pad_l.setContentsMargins(16, 12, 16, 16)
+        pad_l.setSpacing(8)
+        pad_l.addWidget(QLabel("Padrões", objectName="sectionTitle"))
+
+        agent_row = QHBoxLayout()
+        agent_row.addWidget(QLabel("Agente padrão", objectName="muted"))
+        agent_row.addStretch(1)
+        agent_btn = QPushButton(self._current_agent().name if self._current_agent() else "—", objectName="ghostBtn")
+        agent_btn.setToolTip("Alterar agente padrão")
+        agent_btn.clicked.connect(self._open_agent_menu)
+        agent_row.addWidget(agent_btn)
+        pad_l.addLayout(agent_row)
+
+        model_row = QHBoxLayout()
+        model_row.addWidget(QLabel("Modelo padrão", objectName="muted"))
+        model_row.addStretch(1)
+        model_btn = QPushButton(self._format_model_btn_label(), objectName="ghostBtn")
+        model_btn.setToolTip("Alterar modelo padrão")
+        model_btn.clicked.connect(self._open_model_menu)
+        model_row.addWidget(model_btn)
+        pad_l.addLayout(model_row)
+        outer.addWidget(pad)
+
+        # --- Diretórios ---
+        dirs = QFrame(objectName="card")
+        dirs_l = QVBoxLayout(dirs)
+        dirs_l.setContentsMargins(16, 12, 16, 16)
+        dirs_l.setSpacing(8)
+        dirs_l.addWidget(QLabel("Diretórios", objectName="sectionTitle"))
+        vault_row = QHBoxLayout()
+        vault_row.addWidget(QLabel("Vault", objectName="muted"))
+        vault_row.addStretch(1)
+        vault_lbl = QLabel(str(self._vault_dir), objectName="muted")
+        vault_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        vault_row.addWidget(vault_lbl)
+        dirs_l.addLayout(vault_row)
+
+        work_row = QHBoxLayout()
+        work_row.addWidget(QLabel("Workspace", objectName="muted"))
+        work_row.addStretch(1)
+        work_lbl = QLabel(str(self._workspace_dir), objectName="muted")
+        work_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        work_row.addWidget(work_lbl)
+        change_proj = QPushButton("Alterar…", objectName="ghostBtn")
+        change_proj.clicked.connect(self._open_project_picker)
+        work_row.addWidget(change_proj)
+        dirs_l.addLayout(work_row)
+        outer.addWidget(dirs)
+
+        # --- Atalhos ---
+        keys = QFrame(objectName="card")
+        keys_l = QVBoxLayout(keys)
+        keys_l.setContentsMargins(16, 12, 16, 16)
+        keys_l.setSpacing(6)
+        keys_l.addWidget(QLabel("Atalhos", objectName="sectionTitle"))
+        for label, shortcut in (
+            ("Nova sessão", "Ctrl+T"),
+            ("Abrir projeto", "Ctrl+O"),
+            ("Pesquisar sessões", "Ctrl+K"),
+            ("Enviar mensagem", "Ctrl+Enter"),
+            ("Cancelar turno", "Esc"),
+            ("Recolher barra lateral", "Ctrl+B"),
+            ("Recolher painel direito", "Ctrl+Alt+S"),
+            ("Anexar arquivos", "Ctrl+U"),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label, objectName="muted"))
+            row.addStretch(1)
+            row.addWidget(QLabel(shortcut, objectName="muted"))
+            keys_l.addLayout(row)
+        outer.addWidget(keys)
+
+        outer.addStretch(1)
+        return page
+
+    def _on_config_theme(self, theme_id: str) -> None:
+        self._switch_theme(theme_id)
+        for tid, btn in self._theme_buttons.items():
+            btn.setChecked(tid == theme_id)
+
+    def _show_config_page(self) -> None:
+        self._ensure_chat_view()
+        self._set_nav_active(self._VIEW_CONFIG)
+
     def _build_history_page(self) -> QWidget:
         page = QWidget()
         outer = QHBoxLayout(page)
@@ -577,7 +706,7 @@ class LothyrMainWindow(QMainWindow):
         left.addWidget(auto_btn)
 
         settings_btn = QPushButton("⚙  Configurações", objectName="navBtn")
-        settings_btn.clicked.connect(lambda: self._on_quick_action("Configurações"))
+        settings_btn.clicked.connect(self._show_config_page)
         left.addWidget(settings_btn)
 
         help_btn = QPushButton("?  Ajuda", objectName="navBtn")
@@ -811,6 +940,14 @@ class LothyrMainWindow(QMainWindow):
         self._ext_btn.setToolTip("MCP, Plugins e Skills")
         self._ext_btn.clicked.connect(self._open_extensions_menu)
         layout.addWidget(self._ext_btn)
+
+        self._settings_btn = QPushButton("⚙", objectName="iconToggleBtn")
+        self._settings_btn.setToolTip("Configurações (Ctrl+,)")
+        self._settings_btn.setCheckable(True)
+        self._settings_btn.setAccessibleName("Configurações")
+        self._settings_btn.setAccessibleDescription("Abrir a página de configuração")
+        self._settings_btn.clicked.connect(self._show_config_page)
+        layout.addWidget(self._settings_btn)
 
         self._show_right_btn = QPushButton("◨", objectName="iconToggleBtn")
         self._show_right_btn.setToolTip("Mostrar painel direito (Ctrl+Alt+S)")
@@ -1064,6 +1201,11 @@ class LothyrMainWindow(QMainWindow):
                 btn.setChecked(active)
                 btn.style().unpolish(btn)
                 btn.style().polish(btn)
+        # Botão de configuração (engrenagem) reflete a página de config
+        if hasattr(self, "_settings_btn"):
+            self._settings_btn.setChecked(view_idx == self._VIEW_CONFIG)
+            self._settings_btn.style().unpolish(self._settings_btn)
+            self._settings_btn.style().polish(self._settings_btn)
 
     def _show_workspace_view(self) -> None:
         self._set_nav_active(self._VIEW_WORKSPACE)
@@ -1356,7 +1498,7 @@ class LothyrMainWindow(QMainWindow):
         file_menu.addAction(act_proj)
 
         act_settings = QAction("Configurações\tCtrl+,", file_menu)
-        act_settings.triggered.connect(lambda: self._on_quick_action("Configurações"))
+        act_settings.triggered.connect(self._show_config_page)
         file_menu.addAction(act_settings)
 
         file_menu.addSeparator()
