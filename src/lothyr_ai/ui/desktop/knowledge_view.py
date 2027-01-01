@@ -135,9 +135,25 @@ class KnowledgeView(QWidget):
         Usado para navegação cruzada (ex.: seleção de nó no grafo de
         memória). Se a nota não estiver na lista atual, ela é adicionada
         antes de ser aberta.
+
+        Garante isolamento do vault: apenas notas dentro do vault_dir
+        do store podem ser abertas, bloqueando tentativas de acesso
+        fora do diretório permitido (zero-vaza).
         """
         path = Path(note_path)
         if not path.exists():
+            return
+
+        # Validação de isolamento: apenas notas dentro do vault_dir do store
+        try:
+            path.resolve().relative_to(self._store.root)
+        except ValueError:
+            self._state_view.set_state(
+                "error",
+                "Nota fora do vault permitido",
+                f"Caminho {note_path} está fora do vault isolado.",
+            )
+            self._content_text.hide()
             return
 
         # Procura o item existente na lista
@@ -150,8 +166,9 @@ class KnowledgeView(QWidget):
 
         # Se não estiver na lista, tenta ler diretamente
         try:
-            doc = self._store.read_note(str(path))
-        except (KnowledgeStoreError, NoteNotFoundError, NotePathError) as exc:
+            rel_path = path.resolve().relative_to(self._store.root).as_posix()
+            doc = self._store.read_note(rel_path)
+        except (KnowledgeStoreError, NoteNotFoundError, NotePathError, ValueError) as exc:
             self._state_view.set_state(
                 "error",
                 "Não foi possível ler a nota",
@@ -240,6 +257,19 @@ class KnowledgeView(QWidget):
         self._state_view.show()
         self._content_text.hide()
         self._status_lbl.setText("Erro ao carregar nota.")
+
+    def reset_state(self) -> None:
+        """Limpa o estado da view ao sair da aba.
+
+        Remove a nota selecionada, esconde o conteúdo e reseta o estado
+        para evitar vazamento de informações entre abas.
+        """
+        self._current_note = None
+        self._notes_list.clearSelection()
+        self._content_text.hide()
+        self._state_view.set_state("empty", "Selecione uma nota para visualizar.")
+        self._state_view.show()
+        self._status_lbl.setText("")
 
     def _show_loading(self) -> None:
         """Exibe estado de carregamento."""

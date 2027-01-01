@@ -475,13 +475,29 @@ class LothyrMainWindow(QMainWindow):
             ("Terminal", self._show_terminal_view, "Terminal integrado"),
         ]
         self._nav_buttons = {}
-        for label, handler, tooltip in nav_items:
+        for index, (label, handler, tooltip) in enumerate(nav_items):
             btn = QPushButton(label, objectName="sidebarNavBtn")
             btn.setToolTip(tooltip)
             btn.setMinimumHeight(36)
+            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            btn.setAccessibleName(label)
+            btn.setAccessibleDescription(tooltip)
             btn.clicked.connect(handler)
             layout.addWidget(btn)
             self._nav_buttons[label] = btn
+
+            # Atalho de teclado: Alt+1, Alt+2, ... para cada view da barra lateral
+            shortcut_key = f"Alt+{index + 1}"
+            QShortcut(
+                QKeySequence(shortcut_key),
+                self,
+                activated=handler,
+            )
+
+        # Ordem de tabulação sequencial na barra lateral
+        nav_btn_list = list(self._nav_buttons.values())
+        for i in range(len(nav_btn_list) - 1):
+            self.setTabOrder(nav_btn_list[i], nav_btn_list[i + 1])
 
         layout.addStretch(1)
 
