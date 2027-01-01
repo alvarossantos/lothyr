@@ -6,7 +6,6 @@ import html
 import json
 import os
 import re
-import subprocess
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -56,7 +55,7 @@ from lothyr_ai.ui.desktop.knowledge_view import KnowledgeView
 from lothyr_ai.ui.desktop.mcp_governance_view import McpGovernanceView
 from lothyr_ai.ui.desktop.providers_view import ProvidersView
 from lothyr_ai.ui.desktop.theme import build_stylesheet, resolve_desktop_palette
-from lothyr_ai.ui.desktop.worker import TurnWorker
+from lothyr_ai.ui.desktop.worker import ShellWorker, TurnWorker
 from lothyr_ai.ui.tui import save_theme
 
 
@@ -2074,31 +2073,25 @@ class LothyrMainWindow(QMainWindow):
             self._enter_chat_mode()
 
         safe_cmd = html.escape(cmd)
-        try:
-            proc = subprocess.run(
-                cmd,
-                shell=True,
-                cwd=self._workspace_dir,
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-            output = (proc.stdout or "") + (proc.stderr or "")
-            exit_code = proc.returncode
-        except subprocess.TimeoutExpired:
-            output = "Tempo limite excedido (30s)."
-            exit_code = -1
-        except OSError as exc:
-            output = str(exc)
-            exit_code = -1
+        self._append_html(
+            f'<div style="background:{self._palette.surface_alt}; padding:8px 10px; '
+            f'border-radius:8px; margin:8px 0; font-family:monospace;">'
+            f'<b style="color:{self._palette.accent};">$ {safe_cmd}</b>'
+            f'<pre style="margin:6px 0 4px 0; white-space:pre-wrap;">Executando...</pre>'
+            f'</div>'
+        )
 
+        self._worker = ShellWorker(cmd, cwd=self._workspace_dir)
+        self._worker.output_ready.connect(self._on_shell_output_ready)
+        self._worker.finished.connect(lambda: self._set_busy(False))
+        self._worker.start()
+
+    def _on_shell_output_ready(self, output: str, exit_code: int) -> None:
         safe_out = html.escape(output.rstrip() or "(sem saída)")
         color = self._palette.success if exit_code == 0 else self._palette.error
         self._append_html(
             f'<div style="background:{self._palette.surface_alt}; padding:8px 10px; '
             f'border-radius:8px; margin:8px 0; font-family:monospace;">'
-            f'<b style="color:{self._palette.accent};">$ {safe_cmd}</b>'
             f'<pre style="margin:6px 0 4px 0; white-space:pre-wrap;">{safe_out}</pre>'
             f'<span style="color:{color}; font-size:11px;">exit {exit_code}</span>'
             f'</div>'
@@ -2370,6 +2363,7 @@ class LothyrMainWindow(QMainWindow):
             agent_name=self._current_model,
             cwd=self._workspace_dir,
             connected=getattr(self, "_connected_session", None),
+            reasoning=self._current_reasoning,
         )
         if hasattr(worker, 'activity_steps_updated'):
             worker.activity_steps_updated.connect(self._on_activity_steps_updated)
