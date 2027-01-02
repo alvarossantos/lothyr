@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCursor
+from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -874,10 +874,16 @@ class LothyrMainWindow(QMainWindow):
         self._show_left_btn.clicked.connect(self._toggle_left_panel)
         layout.addWidget(self._show_left_btn)
 
-        # Barra de navegação horizontal (botões de view)
-        nav_row = QHBoxLayout()
-        nav_row.setContentsMargins(0, 0, 0, 0)
-        nav_row.setSpacing(4)
+        # Menu de navegação (barra minimalista estilo opencode)
+        self._nav_menu_btn = QPushButton("☰", objectName="iconToggleBtn")
+        self._nav_menu_btn.setToolTip("Navegação (Alt+1..13)")
+        self._nav_menu_btn.setAccessibleName("Navegação")
+        self._nav_menu_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        nav_menu = QMenu(self)
+        nav_menu.setMinimumWidth(260)
+        self._nav_actions: dict[str, QAction] = {}
+        nav_group = QActionGroup(self)
+        nav_group.setExclusive(False)
         nav_items = [
             ("Sessão atual", self._show_workspace_view, "Workspace (Ctrl+1)"),
             ("Histórico", self._show_history_page, "Histórico (Ctrl+2)"),
@@ -893,23 +899,28 @@ class LothyrMainWindow(QMainWindow):
             ("Navegador", self._show_browser_view, "Navegador"),
             ("Terminal", self._show_terminal_view, "Terminal"),
         ]
-        self._nav_buttons = {}
         for index, (label, handler, tooltip) in enumerate(nav_items):
-            btn = QPushButton(label, objectName="navBtn")
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setToolTip(tooltip)
-            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-            btn.setCheckable(True)
-            btn.setAccessibleName(label)
-            btn.setAccessibleDescription(tooltip or label)
-            btn.clicked.connect(handler)
-            nav_row.addWidget(btn)
-            self._nav_buttons[label] = btn
-            if label == "Sessão atual":
-                btn.setChecked(True)
-            QShortcut(QKeySequence(f"Alt+{index + 1}"), self, activated=handler)
-        nav_row.addStretch(1)
-        layout.addLayout(nav_row)
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.setToolTip(tooltip)
+            act.triggered.connect(handler)
+            nav_group.addAction(act)
+            nav_menu.addAction(act)
+            self._nav_actions[label] = act
+            # Atalhos válidos: Alt+1..9 para as 9 primeiras; Ctrl+Alt+1..4
+            # para as 4 últimas (Alt+10+ não é tecla única no Qt).
+            if index < 9:
+                shortcut = QKeySequence(f"Alt+{index + 1}")
+            else:
+                shortcut = QKeySequence(f"Ctrl+Alt+{index - 8}")
+            QShortcut(shortcut, self, activated=handler)
+        self._nav_actions["Sessão atual"].setChecked(True)
+        cfg_act = QAction("Configurações", self)
+        cfg_act.setToolTip("Configurações (Ctrl+,)")
+        cfg_act.triggered.connect(self._show_config_page)
+        nav_menu.addAction(cfg_act)
+        self._nav_menu_btn.setMenu(nav_menu)
+        layout.addWidget(self._nav_menu_btn)
 
         # Aba de sessões abertas (tabs) na barra superior
         self._tabs_host = QWidget(objectName="tabsHost")
@@ -1179,28 +1190,25 @@ class LothyrMainWindow(QMainWindow):
             if current is not None:
                 self._fade_in_widget(current)
 
-        # Mapeia view_idx para botões de navegação (barra superior)
+        # Mapeia view_idx para ações do menu de navegação (barra superior)
         nav_map = {
-            self._nav_buttons.get("Sessão atual"): view_idx == self._VIEW_WORKSPACE,
-            self._nav_buttons.get("Histórico"): view_idx == self._VIEW_HISTORY,
-            self._nav_buttons.get("Pesquisar"): view_idx == self._VIEW_SEARCH,
-            self._nav_buttons.get("Automações"): view_idx == self._VIEW_AUTOMATIONS,
-            self._nav_buttons.get("Conhecimento"): view_idx == self._VIEW_KNOWLEDGE,
-            self._nav_buttons.get("Aprovações"): view_idx == self._VIEW_APPROVALS,
-            self._nav_buttons.get("Gateway"): view_idx == self._VIEW_GATEWAY,
-            self._nav_buttons.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
-            self._nav_buttons.get("Gov. MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
-            self._nav_buttons.get("Permissão"): view_idx == self._VIEW_PERMISSION,
-            self._nav_buttons.get("Memória"): view_idx == self._VIEW_MEMORY_GRAPH,
-            self._nav_buttons.get("Navegador"): view_idx == self._VIEW_BROWSER,
-            self._nav_buttons.get("Terminal"): view_idx == self._VIEW_TERMINAL,
+            self._nav_actions.get("Sessão atual"): view_idx == self._VIEW_WORKSPACE,
+            self._nav_actions.get("Histórico"): view_idx == self._VIEW_HISTORY,
+            self._nav_actions.get("Pesquisar"): view_idx == self._VIEW_SEARCH,
+            self._nav_actions.get("Automações"): view_idx == self._VIEW_AUTOMATIONS,
+            self._nav_actions.get("Conhecimento"): view_idx == self._VIEW_KNOWLEDGE,
+            self._nav_actions.get("Aprovações"): view_idx == self._VIEW_APPROVALS,
+            self._nav_actions.get("Gateway"): view_idx == self._VIEW_GATEWAY,
+            self._nav_actions.get("Provedores"): view_idx == self._VIEW_PROVIDERS,
+            self._nav_actions.get("Gov. MCP"): view_idx == self._VIEW_MCP_GOVERNANCE,
+            self._nav_actions.get("Permissão"): view_idx == self._VIEW_PERMISSION,
+            self._nav_actions.get("Memória"): view_idx == self._VIEW_MEMORY_GRAPH,
+            self._nav_actions.get("Navegador"): view_idx == self._VIEW_BROWSER,
+            self._nav_actions.get("Terminal"): view_idx == self._VIEW_TERMINAL,
         }
-        for btn, active in nav_map.items():
-            if btn is not None:
-                btn.setCheckable(True)
-                btn.setChecked(active)
-                btn.style().unpolish(btn)
-                btn.style().polish(btn)
+        for act, active in nav_map.items():
+            if act is not None:
+                act.setChecked(active)
         # Botão de configuração (engrenagem) reflete a página de config
         if hasattr(self, "_settings_btn"):
             self._settings_btn.setChecked(view_idx == self._VIEW_CONFIG)

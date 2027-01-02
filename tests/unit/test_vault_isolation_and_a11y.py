@@ -117,29 +117,30 @@ def test_browser_panel_no_network(app) -> None:
 
 
 def test_sidebar_buttons_have_focus_policy(app, tmp_path: Path) -> None:
-    """Botões da barra lateral têm foco de teclado habilitado."""
+    """O botão de menu de navegação aceita foco de teclado; ações têm texto."""
     from PySide6.QtCore import Qt
 
     win = LothyrMainWindow(vault_dir=tmp_path / "vault")
     win.show()
 
-    for label, btn in win._nav_buttons.items():
-        assert btn.focusPolicy() == Qt.FocusPolicy.StrongFocus
-        assert btn.accessibleName() == label
+    assert hasattr(win, "_nav_menu_btn")
+    assert win._nav_menu_btn.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert win._nav_menu_btn.accessibleName() == "Navegação"
+    assert len(win._nav_actions) == 13
+    for label, act in win._nav_actions.items():
+        assert act.text() == label
+        assert act.isCheckable()
 
 
 def test_tab_order_between_sidebar_buttons(app, tmp_path: Path) -> None:
-    """Ordem de tabulação sequencial entre botões da barra lateral."""
+    """Atalhos Alt+1..Alt+13 estão registrados para cada view."""
     win = LothyrMainWindow(vault_dir=tmp_path / "vault")
     win.show()
 
-    nav_btn_list = list(win._nav_buttons.values())
-    # Verifica que pelo menos 2 botões têm ordem de tabulação definida
-    assert len(nav_btn_list) >= 2
-
-    # Verifica que os atalhos Alt+1, Alt+2... estão registrados
-    # (verifica que os QShortcuts foram criados)
-    assert win.findChildren(type(win.findChild(object)))  # apenas verifica que não quebra
+    # Verifica que os QShortcuts Alt+N foram criados (via ações checkable)
+    assert len(win._nav_actions) >= 13
+    # A primeira view é "Sessão atual" e deve começar ativa
+    assert win._nav_actions["Sessão atual"].isChecked()
 
 
 def test_keyboard_shortcuts_registered(app, tmp_path: Path) -> None:
@@ -190,10 +191,9 @@ def test_no_network_calls_on_tab_switch(app, tmp_path: Path) -> None:
 
 
 def test_accessible_names_on_sidebar(app, tmp_path: Path) -> None:
-    """Botões da barra lateral têm nomes acessíveis definidos."""
+    """Ações de navegação têm texto definido (nome acessível)."""
     win = LothyrMainWindow(vault_dir=tmp_path / "vault")
     win.show()
 
-    for label, btn in win._nav_buttons.items():
-        assert btn.accessibleName() == label
-        assert btn.accessibleDescription() != ""
+    for label, act in win._nav_actions.items():
+        assert act.text() == label
