@@ -321,8 +321,8 @@ class LothyrMainWindow(QMainWindow):
         self._shell_mode = False
         self._completion_mode = ""
         self._vault_note_cache: list[str] = []
-        self._left_open = False
-        self._right_open = False
+        self._left_open = True
+        self._right_open = True
 
         self.setWindowTitle("LOTHYR")
         self.resize(1360, 820)
